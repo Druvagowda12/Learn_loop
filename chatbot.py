@@ -444,25 +444,63 @@ CONCEPTUAL_TOPICS = [
 ]
 
 
+def _extract_gemini_error_message(error_detail: str) -> str:
+    """Extracts error.message from a JSON error payload inside error_detail if present."""
+    if not error_detail:
+        return ""
+    start = error_detail.find('{')
+    end = error_detail.rfind('}')
+    if start != -1 and end > start:
+        try:
+            parsed = json.loads(error_detail[start:end + 1])
+            if isinstance(parsed, dict):
+                err_obj = parsed.get('error')
+                if isinstance(err_obj, dict) and err_obj.get('message'):
+                    return str(err_obj['message'])
+                if parsed.get('message'):
+                    return str(parsed['message'])
+        except Exception:
+            pass
+    return error_detail
+
+
 def format_api_error_message(error_detail: str, provider: str = "Google Gemini") -> str:
     """Formats an API failure into a clear, helpful message for the chat UI."""
-    detail_lower = (error_detail or '').lower()
+    raw_detail = error_detail or ''
+    detail_lower = raw_detail.lower()
+    error_message = _extract_gemini_error_message(raw_detail)
+    message_lower = error_message.lower()
 
-    if "400" in error_detail or "api_key_invalid" in detail_lower or "not valid" in detail_lower:
+    if "user location is not supported" in message_lower or "user location is not supported" in detail_lower:
+        category = "Region Not Supported"
+        advice = (
+            "The hosting server region is blocked by Gemini (User location is not supported). "
+            "Please host or route requests from a supported region, or use an alternative supported provider."
+        )
+    elif (
+        "api_key_invalid" in detail_lower
+        or "api key not valid" in message_lower
+        or "invalid api key" in message_lower
+        or "api key expired" in message_lower
+        or ("400" in detail_lower and "not valid" in message_lower)
+    ):
         category = "Invalid API Key"
         advice = "The provided API key is invalid or unauthorized. Please verify your GEMINI_API_KEY."
-    elif "429" in error_detail or "resource_exhausted" in detail_lower or "quota" in detail_lower:
+    elif "429" in detail_lower or "resource_exhausted" in detail_lower or "quota" in message_lower:
         category = "Quota Limit Exceeded"
         advice = "Your API key has exceeded its rate limit or free tier quota. Please check your Google AI Studio quota or try again later."
-    elif "404" in error_detail or "not_found" in detail_lower or "no longer available" in detail_lower:
+    elif "404" in detail_lower or "not_found" in detail_lower or "no longer available" in message_lower:
         category = "Model Deprecated or Not Found"
         advice = "The Gemini model requested is no longer available or not supported for this account. Please update to a supported model."
-    elif "403" in error_detail or "permission_denied" in detail_lower:
+    elif "403" in detail_lower or "permission_denied" in detail_lower:
         category = "Permission Denied"
         advice = "Your API key does not have permission to access the Gemini API. Ensure the Generative Language API is enabled."
+    elif "400" in detail_lower:
+        category = "Bad Request (HTTP 400)"
+        advice = error_message if (error_message and error_message != raw_detail) else "The Gemini API rejected the request (HTTP 400). Please check the server response below."
     else:
         category = "API Error"
-        advice = "An error occurred while contacting the AI service."
+        advice = error_message if (error_message and error_message != raw_detail) else "An error occurred while contacting the AI service."
 
     return (
         f"⚠️ **{provider} Error ({category})**\n\n"

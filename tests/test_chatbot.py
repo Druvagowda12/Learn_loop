@@ -62,6 +62,29 @@ def test_format_api_error_message():
     assert "Invalid API Key" in msg_400
     assert "⚠️" in msg_400
 
+    # 400 Invalid key JSON payload (checks error.message)
+    msg_400_json_key = format_api_error_message(
+        'HTTP 400 (gemini-3.5-flash-lite): {"error": {"code": 400, "message": "API key not valid. Please pass a valid API key.", "status": "INVALID_ARGUMENT"}}',
+        provider="Google Gemini"
+    )
+    assert "Invalid API Key" in msg_400_json_key
+
+    # 400 User location is not supported (region blocked, must NOT show Invalid API Key)
+    msg_400_region = format_api_error_message(
+        'HTTP 400 (gemini-3.5-flash-lite): {"error": {"code": 400, "message": "User location is not supported for the API use.", "status": "FAILED_PRECONDITION"}}',
+        provider="Google Gemini"
+    )
+    assert "Invalid API Key" not in msg_400_region
+    assert "hosting server region is blocked by Gemini" in msg_400_region
+
+    # 400 Other error.message (must display error.message, NOT Invalid API Key)
+    msg_400_other = format_api_error_message(
+        'HTTP 400 (gemini-3.5-flash-lite): {"error": {"code": 400, "message": "Request payload size exceeds the limit.", "status": "INVALID_ARGUMENT"}}',
+        provider="Google Gemini"
+    )
+    assert "Invalid API Key" not in msg_400_other
+    assert "Request payload size exceeds the limit." in msg_400_other
+
     # 429 Quota
     msg_429 = format_api_error_message("HTTP 429: RESOURCE_EXHAUSTED", provider="Google Gemini")
     assert "Quota Limit Exceeded" in msg_429
