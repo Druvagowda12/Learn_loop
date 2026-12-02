@@ -78,8 +78,8 @@ load_env_file()
 
 def get_groq_model() -> str:
     """Retrieves the configured Groq model name from GROQ_MODEL env var."""
-    model = (os.environ.get('GROQ_MODEL') or 'llama-3.3-70b-versatile').strip()
-    return model or 'llama-3.3-70b-versatile'
+    model = (os.environ.get('GROQ_MODEL') or 'openai/gpt-oss-120b').strip()
+    return model or 'openai/gpt-oss-120b'
 
 
 def get_configured_api_key(passed_key: Optional[str] = None) -> Optional[str]:
@@ -137,7 +137,7 @@ GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 def call_groq_api(query: str, lang: str, api_key: str, history: Optional[list] = None):
     """
     Calls Groq OpenAI-compatible Chat Completions API (https://api.groq.com/openai/v1/chat/completions).
-    Uses the model configured via GROQ_MODEL in .env (defaults to llama-3.3-70b-versatile).
+    Uses the model configured via GROQ_MODEL in .env (defaults to openai/gpt-oss-120b).
     Prints the exact HTTP status code and error message to the server console if Groq returns an error.
     Returns (response_text, None) on success or (None, error_detail) on failure.
     """
@@ -150,7 +150,7 @@ def call_groq_api(query: str, lang: str, api_key: str, history: Optional[list] =
     )
 
     raw_models = get_groq_model()
-    models_to_try = [m.strip() for m in raw_models.split(',') if m.strip()] or ["llama-3.3-70b-versatile"]
+    models_to_try = [m.strip() for m in raw_models.split(',') if m.strip()] or ["openai/gpt-oss-120b"]
 
     messages = [{"role": "system", "content": system_prompt}]
     if history:
