@@ -76,6 +76,12 @@ def load_env_file() -> None:
 load_env_file()
 
 
+def get_gemini_model() -> str:
+    """Retrieves the configured Gemini model name from GEMINI_MODEL env var."""
+    model = (os.environ.get('GEMINI_MODEL') or 'gemini-3.5-flash-lite').strip()
+    return model or 'gemini-3.5-flash-lite'
+
+
 def get_configured_api_key(passed_key: Optional[str] = None) -> Optional[str]:
     """Retrieves API key from parameter or environment variables."""
     if os.environ.get('TESTING') == '1':
@@ -129,7 +135,7 @@ def tokenize_clean(text: str) -> set:
 def call_gemini_api(query: str, lang: str, api_key: str):
     """
     Calls Google Gemini Generative AI REST API.
-    Uses active models: gemini-3.5-flash-lite, gemini-3-flash-preview, gemini-2.5-flash-lite.
+    Uses the model configured via GEMINI_MODEL in .env (defaults to gemini-3.5-flash-lite).
     Properly accesses candidates[0]['content']['parts'][0]['text'].
     Prints the exact HTTP status code and error message to the server console if Gemini returns an error.
     Returns (response_text, None) on success or (None, error_detail) on failure.
@@ -142,11 +148,8 @@ def call_gemini_api(query: str, lang: str, api_key: str):
         f"CRITICAL: Always answer in the {lang_name} language."
     )
 
-    models_to_try = [
-        "gemini-3.5-flash-lite",
-        "gemini-3-flash-preview",
-        "gemini-2.5-flash-lite"
-    ]
+    raw_models = get_gemini_model()
+    models_to_try = [m.strip() for m in raw_models.split(',') if m.strip()] or ["gemini-3.5-flash-lite"]
 
     headers = {'Content-Type': 'application/json'}
     payload = {

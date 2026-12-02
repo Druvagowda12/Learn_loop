@@ -81,3 +81,42 @@ def test_api_error_returned_to_chat_ui(monkeypatch):
     assert "⚠️" in res['answer']
     assert "Model Deprecated or Not Found" in res['answer']
 
+
+def test_gemini_model_env_configuration(monkeypatch):
+    """Verify GEMINI_MODEL env var defaults to gemini-3.5-flash-lite and respects overrides."""
+    import io
+    import json
+    import urllib.request
+    from chatbot import call_gemini_api, get_gemini_model
+
+    # 1. Default / configured model check
+    monkeypatch.delenv('GEMINI_MODEL', raising=False)
+    assert get_gemini_model() == 'gemini-3.5-flash-lite'
+
+    # 2. Custom override via GEMINI_MODEL env var
+    monkeypatch.setenv('GEMINI_MODEL', 'gemini-custom-test-model')
+    assert get_gemini_model() == 'gemini-custom-test-model'
+
+    captured_urls = []
+
+    class DummyResponse:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def read(self):
+            return json.dumps({
+                'candidates': [{'content': {'parts': [{'text': 'Mocked AI answer'}]}}]
+            }).encode('utf-8')
+
+    def fake_urlopen(req, timeout=12):
+        captured_urls.append(req.full_url)
+        return DummyResponse()
+
+    monkeypatch.setattr(urllib.request, 'urlopen', fake_urlopen)
+    text, err = call_gemini_api("What is Ohm's law?", "en", "fake-key")
+    assert err is None
+    assert text == "Mocked AI answer"
+    assert len(captured_urls) == 1
+    assert "/models/gemini-custom-test-model:generateContent" in captured_urls[0]
+
