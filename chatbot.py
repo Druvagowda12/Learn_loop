@@ -9,7 +9,7 @@ Provides intelligent guidance for VTU engineering students across:
 - Formative Assessment, Quizzes & Study Materials
 
 Features:
-1. Generative AI integration via Google Gemini API or OpenAI API with API key.
+1. Generative AI integration via Groq API (OpenAI-compatible endpoint) or OpenAI API with API key.
 2. Built-in comprehensive engineering knowledge base with zero-hallucination fallback.
 3. Multilingual responses in English, Hindi (हिन्दी), and Kannada (ಕನ್ನಡ).
 4. No crashes or unresponsive states — always provides helpful answers.
@@ -76,24 +76,23 @@ def load_env_file() -> None:
 load_env_file()
 
 
-def get_gemini_model() -> str:
-    """Retrieves the configured Gemini model name from GEMINI_MODEL env var."""
-    model = (os.environ.get('GEMINI_MODEL') or 'gemini-3.5-flash-lite').strip()
-    return model or 'gemini-3.5-flash-lite'
+def get_groq_model() -> str:
+    """Retrieves the configured Groq model name from GROQ_MODEL env var."""
+    model = (os.environ.get('GROQ_MODEL') or 'llama-3.3-70b-versatile').strip()
+    return model or 'llama-3.3-70b-versatile'
 
 
 def get_configured_api_key(passed_key: Optional[str] = None) -> Optional[str]:
     """Retrieves API key from parameter or environment variables."""
     if os.environ.get('TESTING') == '1':
         return None
-    if passed_key and passed_key.strip():
+    if passed_key and passed_key.strip() and not passed_key.strip().startswith('your-'):
         return passed_key.strip()
-    return (
-        os.environ.get('GEMINI_API_KEY') or
-        os.environ.get('GOOGLE_API_KEY') or
-        os.environ.get('OPENAI_API_KEY') or
-        os.environ.get('AI_API_KEY')
-    )
+    for env_name in ('GROQ_API_KEY', 'OPENAI_API_KEY', 'AI_API_KEY'):
+        val = (os.environ.get(env_name) or '').strip()
+        if val and not val.startswith('your-'):
+            return val
+    return None
 
 
 def load_answers() -> list:
@@ -129,15 +128,17 @@ def tokenize_clean(text: str) -> set:
 
 
 # =============================================================================
-# Generative AI Integrations (Gemini & OpenAI)
+# Generative AI Integrations (Groq & OpenAI)
 # =============================================================================
 
-def call_gemini_api(query: str, lang: str, api_key: str):
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+
+
+def call_groq_api(query: str, lang: str, api_key: str, history: Optional[list] = None):
     """
-    Calls Google Gemini Generative AI REST API.
-    Uses the model configured via GEMINI_MODEL in .env (defaults to gemini-3.5-flash-lite).
-    Properly accesses candidates[0]['content']['parts'][0]['text'].
-    Prints the exact HTTP status code and error message to the server console if Gemini returns an error.
+    Calls Groq OpenAI-compatible Chat Completions API (https://api.groq.com/openai/v1/chat/completions).
+    Uses the model configured via GROQ_MODEL in .env (defaults to llama-3.3-70b-versatile).
+    Prints the exact HTTP status code and error message to the server console if Groq returns an error.
     Returns (response_text, None) on success or (None, error_detail) on failure.
     """
     lang_name = 'Kannada' if lang == 'kn' else ('Hindi' if lang == 'hi' else 'English')
@@ -148,53 +149,54 @@ def call_gemini_api(query: str, lang: str, api_key: str):
         f"CRITICAL: Always answer in the {lang_name} language."
     )
 
-    raw_models = get_gemini_model()
-    models_to_try = [m.strip() for m in raw_models.split(',') if m.strip()] or ["gemini-3.5-flash-lite"]
+    raw_models = get_groq_model()
+    models_to_try = [m.strip() for m in raw_models.split(',') if m.strip()] or ["llama-3.3-70b-versatile"]
 
-    headers = {'Content-Type': 'application/json'}
-    payload = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": f"{system_prompt}\n\nStudent Question: {query}"}
-                ]
-            }
-        ],
-        "generationConfig": {
-            "temperature": 0.35,
-            "maxOutputTokens": 650
-        }
+    messages = [{"role": "system", "content": system_prompt}]
+    if history:
+        for item in history:
+            if isinstance(item, dict) and item.get('role') in ('user', 'assistant') and item.get('content'):
+                messages.append({"role": item['role'], "content": str(item['content'])})
+    messages.append({"role": "user", "content": query})
+
+    url = f"{GROQ_BASE_URL}/chat/completions"
+    headers = {
+        'Content-Type': 'application/json',
+        'Authorization': f'Bearer {api_key}',
+        'User-Agent': 'Learnloop/1.0'
     }
-    data_bytes = json.dumps(payload).encode('utf-8')
     last_error_detail = None
 
     for model in models_to_try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        payload = {
+            "model": model,
+            "messages": messages,
+            "temperature": 0.35,
+            "max_tokens": 650
+        }
+        data_bytes = json.dumps(payload).encode('utf-8')
         try:
             req = urllib.request.Request(url, data=data_bytes, headers=headers, method='POST')
             with urllib.request.urlopen(req, timeout=12) as resp:
                 res_json = json.loads(resp.read().decode('utf-8'))
-                candidates = res_json.get('candidates', [])
-                if candidates:
-                    content = candidates[0].get('content', {})
-                    parts = content.get('parts', [])
-                    if parts and 'text' in parts[0]:
-                        return parts[0]['text'].strip(), None
-                    elif 'text' in candidates[0]:
-                        return candidates[0]['text'].strip(), None
+                choices = res_json.get('choices', [])
+                if choices:
+                    content = choices[0].get('message', {}).get('content', '')
+                    if content:
+                        return content.strip(), None
         except urllib.error.HTTPError as e:
             err_body = ""
             try:
                 err_body = e.read().decode('utf-8')
             except Exception:
                 pass
-            print(f"[Gemini API Error] HTTP {e.code} on model '{model}': {err_body}", flush=True)
+            print(f"[Groq API Error] HTTP {e.code} on model '{model}': {err_body}", flush=True)
             last_error_detail = f"HTTP {e.code} ({model}): {err_body}"
         except Exception as e:
-            print(f"[Gemini API Error] Exception on model '{model}': {str(e)}", flush=True)
+            print(f"[Groq API Error] Exception on model '{model}': {str(e)}", flush=True)
             last_error_detail = f"Error ({model}): {str(e)}"
 
-    return None, last_error_detail
+    return None, last_error_detail or "No response from Groq."
 
 
 def call_openai_api(query: str, lang: str, api_key: str):
@@ -444,7 +446,7 @@ CONCEPTUAL_TOPICS = [
 ]
 
 
-def _extract_gemini_error_message(error_detail: str) -> str:
+def _extract_api_error_message(error_detail: str) -> str:
     """Extracts error.message from a JSON error payload inside error_detail if present."""
     if not error_detail:
         return ""
@@ -464,43 +466,57 @@ def _extract_gemini_error_message(error_detail: str) -> str:
     return error_detail
 
 
-def format_api_error_message(error_detail: str, provider: str = "Google Gemini") -> str:
+def format_api_error_message(error_detail: str, provider: str = "Groq") -> str:
     """Formats an API failure into a clear, helpful message for the chat UI."""
     raw_detail = error_detail or ''
     detail_lower = raw_detail.lower()
-    error_message = _extract_gemini_error_message(raw_detail)
+    error_message = _extract_api_error_message(raw_detail)
     message_lower = error_message.lower()
 
     if "user location is not supported" in message_lower or "user location is not supported" in detail_lower:
         category = "Region Not Supported"
         advice = (
-            "The hosting server region is blocked by Gemini (User location is not supported). "
+            "The hosting server region is blocked by Groq (User location is not supported). "
             "Please host or route requests from a supported region, or use an alternative supported provider."
         )
     elif (
-        "api_key_invalid" in detail_lower
+        "401" in detail_lower
+        or "invalid_api_key" in detail_lower
+        or "api_key_invalid" in detail_lower
         or "api key not valid" in message_lower
         or "invalid api key" in message_lower
         or "api key expired" in message_lower
         or ("400" in detail_lower and "not valid" in message_lower)
     ):
         category = "Invalid API Key"
-        advice = "The provided API key is invalid or unauthorized. Please verify your GEMINI_API_KEY."
-    elif "429" in detail_lower or "resource_exhausted" in detail_lower or "quota" in message_lower:
+        advice = "The provided API key is invalid or unauthorized. Please verify your GROQ_API_KEY."
+    elif (
+        "429" in detail_lower
+        or "rate_limit_exceeded" in detail_lower
+        or "resource_exhausted" in detail_lower
+        or "rate limit" in message_lower
+        or "quota" in message_lower
+    ):
         category = "Quota Limit Exceeded"
-        advice = "Your API key has exceeded its rate limit or free tier quota. Please check your Google AI Studio quota or try again later."
-    elif "404" in detail_lower or "not_found" in detail_lower or "no longer available" in message_lower:
+        advice = "Your API key has exceeded its rate limit or quota. Please check your Groq Console usage limits or try again later."
+    elif (
+        "404" in detail_lower
+        or "model_not_found" in detail_lower
+        or "not_found" in detail_lower
+        or "decommissioned" in message_lower
+        or "no longer available" in message_lower
+    ):
         category = "Model Deprecated or Not Found"
-        advice = "The Gemini model requested is no longer available or not supported for this account. Please update to a supported model."
+        advice = "The Groq model requested is no longer available or not supported for this account. Please update GROQ_MODEL in .env to a supported model."
     elif "403" in detail_lower or "permission_denied" in detail_lower:
         category = "Permission Denied"
-        advice = "Your API key does not have permission to access the Gemini API. Ensure the Generative Language API is enabled."
+        advice = "Your API key does not have permission to access the Groq API. Please check your Groq API key permissions."
     elif "400" in detail_lower:
         category = "Bad Request (HTTP 400)"
-        advice = error_message if (error_message and error_message != raw_detail) else "The Gemini API rejected the request (HTTP 400). Please check the server response below."
+        advice = error_message if (error_message and error_message != raw_detail) else "The Groq API rejected the request (HTTP 400). Please check the server response below."
     else:
         category = "API Error"
-        advice = error_message if (error_message and error_message != raw_detail) else "An error occurred while contacting the AI service."
+        advice = error_message if (error_message and error_message != raw_detail) else "An error occurred while contacting the Groq AI service."
 
     return (
         f"⚠️ **{provider} Error ({category})**\n\n"
@@ -509,10 +525,10 @@ def format_api_error_message(error_detail: str, provider: str = "Google Gemini")
     )
 
 
-def answer_query(query: str, requested_lang: str = 'en', api_key: Optional[str] = None) -> Dict[str, Any]:
+def answer_query(query: str, requested_lang: str = 'en', api_key: Optional[str] = None, history: Optional[list] = None) -> Dict[str, Any]:
     """
     Finds the best answer for the student query.
-    1. Checks Gemini / OpenAI API if API key is provided or present in environment.
+    1. Checks Groq / OpenAI API if API key is provided or present in environment.
     2. Searches vetted JSON answers.
     3. Checks extensive built-in engineering syllabus knowledge base.
     4. Generates an intelligent, constructive educational answer.
@@ -544,8 +560,8 @@ def answer_query(query: str, requested_lang: str = 'en', api_key: Optional[str] 
             ai_response, api_error = call_openai_api(clean_q, effective_lang, active_key)
             provider = "OpenAI"
         else:
-            ai_response, api_error = call_gemini_api(clean_q, effective_lang, active_key)
-            provider = "Google Gemini"
+            ai_response, api_error = call_groq_api(clean_q, effective_lang, active_key, history=history)
+            provider = "Groq"
 
         if ai_response:
             return {
@@ -576,14 +592,14 @@ def answer_query(query: str, requested_lang: str = 'en', api_key: Optional[str] 
         if not is_greeting:
             return {
                 'answer': (
-                    "⚠️ **Google Gemini Error (Missing API Key)**\n\n"
-                    "No API key was detected. Please configure `GEMINI_API_KEY` in your `.env` file or environment variables to enable live AI responses."
+                    "⚠️ **Groq Error (Missing API Key)**\n\n"
+                    "No API key was detected. Please configure `GROQ_API_KEY` in your `.env` file or environment variables to enable live AI responses."
                 ),
                 'matched': False,
                 'lang': effective_lang,
                 'confidence': 0.0,
                 'source': 'api_error',
-                'error': 'Missing GEMINI_API_KEY'
+                'error': 'Missing GROQ_API_KEY'
             }
 
     # -------------------------------------------------------------------------
@@ -676,7 +692,7 @@ def answer_query(query: str, requested_lang: str = 'en', api_key: Optional[str] 
     # -------------------------------------------------------------------------
     # 6. Smart Contextual Synthesis (Never leaves student with an error)
     # -------------------------------------------------------------------------
-    key_hint = "" if active_key else "\n\n💡 *Tip: Click ⚙️ in the chat header to add your Google Gemini or OpenAI API Key for live AI responses.*"
+    key_hint = "" if active_key else "\n\n💡 *Tip: Click ⚙️ in the chat header to add your Groq or OpenAI API Key for live AI responses.*"
 
     if effective_lang == 'kn':
         synthesized_answer = (
