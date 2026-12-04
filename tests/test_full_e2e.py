@@ -681,5 +681,44 @@ def test_challenge_practice_sets_grounded_and_collapsible(client):
     assert b'<svg' in resp_circuit.data
 
 
+def test_katex_setup_and_clean_math_list_rendering(client):
+    """Verify global KaTeX scripts, preserved $ / $$ delimiters across all 4 subjects, and nested bullet rendering."""
+    from app import render_notes_markdown
+    from models import Subject
+
+    with app.app_context():
+        subjects = Subject.query.order_by(Subject.id.asc()).all()
+        assert len(subjects) == 4
+        sample_res_ids = []
+        for s in subjects:
+            t = Topic.query.filter_by(subject_id=s.id).first()
+            r_prac = Resource.query.filter_by(topic_id=t.id, type='practice').first()
+            r_notes = Resource.query.filter_by(topic_id=t.id, type='notes', difficulty='hard').first()
+            assert r_prac is not None and r_notes is not None
+            sample_res_ids.extend([r_prac.id, r_notes.id])
+
+            # Ensure KaTeX delimiters stay intact (not stripped into raw monospace pills) and nested bullets parse into <ul>/<li>
+            for res_obj in (r_prac, r_notes):
+                for fld in (res_obj.content, res_obj.content_kn, res_obj.content_hi):
+                    rendered = render_notes_markdown(fld)
+                    assert 'font-mono bg-amber-100/70' not in rendered
+                    assert '<br>- ' not in rendered
+                    if '$$' in fld:
+                        assert 'katex-display-card' in rendered and '$$' in rendered
+                    if '$' in fld:
+                        assert '$' in rendered
+
+    client.post('/login', data={'email': 'student1@demo.test', 'password': 'learnloop123'})
+
+    # Verify global KaTeX CSS/JS and dynamic toggle re-render hook on sample pages across all 4 subjects
+    for rid in sample_res_ids:
+        resp = client.get(f'/resource/{rid}')
+        assert resp.status_code == 200
+        assert b'katex.min.css' in resp.data
+        assert b'auto-render.min.js' in resp.data
+        assert b'window.renderLearnloopMath' in resp.data
+        assert b"addEventListener('toggle'" in resp.data
+
+
 
 

@@ -47,6 +47,9 @@
 
   <!-- Custom CSS -->
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
+  <!-- KaTeX CSS for clean mathematical & engineering formula rendering -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
   
   {% block extra_head %}{% endblock %}
 </head>
@@ -241,6 +244,45 @@
 
   <!-- Embedded In-App YouTube Video Player Modal -->
   {% include 'partials/video_modal.html' %}
+
+  <!-- KaTeX JS & Auto-Render (Global Math Support for Notes, Practice, Quizzes & Chat) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script>
+    window.renderLearnloopMath = function(rootEl) {
+      if (typeof renderMathInElement !== 'function') return false;
+      var target = rootEl || document.body;
+      if (!target) return false;
+      try {
+        renderMathInElement(target, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+            { left: '\\(', right: '\\)', display: false },
+            { left: '\\[', right: '\\]', display: true }
+          ],
+          throwOnError: false,
+          ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+        });
+        return true;
+      } catch (err) {
+        console.warn('KaTeX render warning:', err);
+        return false;
+      }
+    };
+    document.addEventListener('DOMContentLoaded', function() {
+      if (!window.renderLearnloopMath(document.body)) {
+        window.addEventListener('load', function() {
+          window.renderLearnloopMath(document.body);
+        }, { once: true });
+      }
+    });
+    document.addEventListener('toggle', function(ev) {
+      if (ev.target && ev.target.tagName === 'DETAILS' && ev.target.open) {
+        window.renderLearnloopMath(ev.target);
+      }
+    }, true);
+  </script>
 
   <!-- Vanilla JavaScript -->
   <script src="{{ url_for('static', filename='script.js') }}"></script>

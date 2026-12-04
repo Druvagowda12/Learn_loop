@@ -368,7 +368,7 @@ int main() {
 # Minimal SOP: F = B'D' + BD = B XNOR D""",
             "med_traps": [
                 "Don't-care (`X`) cells should ONLY be included in a group if they allow a larger power-of-2 group (`4`, `8`, `16`); never form a group containing only `X`s.",
-                "Remember K-Map wrap-around adjacency: all 4 corners `(m0, m2, m8, m10)` form a valid quad.",
+                "Remember K-Map wrap-around adjacency: all 4 corners $(m_0, m_2, m_8, m_{10})$ form a valid quad.",
                 "To get minimal POS from a K-Map, group the `0`s instead of `1`s and complement the resulting SOP."
             ],
             "hard_focus": "Quine-McCluskey (Tabular) minimization, Prime Implicants (PI) vs Essential Prime Implicants (EPI), Petrick's method for cyclic prime-implicant charts, and static-1 hazard elimination via redundant consensus groups.",
@@ -388,7 +388,7 @@ int main() {
             "med_focus": "4-ವೇರಿಯೇಬಲ್ K-Map ಮತ್ತು ಡೋಂಟ್-ಕೇರ್ (`X`) ಗುಂಪುಗಾರಿಕೆ, SOP ನಿಂದ POS ಪರಿವರ್ತನೆ ಮತ್ತು ಕನ್ಸೆನ್ಸಸ್ ಪ್ರಮೇಯ.",
             "med_traps": [
                 "ಡೋಂಟ್-ಕೇರ್ (`X`) ಅನ್ನು ದೊಡ್ಡ ಗುಂಪು ಮಾಡಲು ಮಾತ್ರ ಬಳಸಿ, ಕೇವಲ `X` ಗಳ ಗುಂಪು ಮಾಡಬೇಡಿ.",
-                "K-Map ನ ನಾಲ್ಕು ಮೂಲೆಗಳು (`m0, m2, m8, m10`) ಒಂದೇ ಕ್ವಾಡ್ ಆಗುತ್ತವೆ.",
+                "K-Map ನ ನಾಲ್ಕು ಮೂಲೆಗಳು $(m_0, m_2, m_8, m_{10})$ ಒಂದೇ ಕ್ವಾಡ್ ಆಗುತ್ತವೆ.",
                 "POS ಪಡೆಯಲು `0` ಗಳನ್ನು ಗುಂಪು ಮಾಡಿ."
             ],
             "hard_focus": "ಕ್ವೈನ್-ಮೆಕ್‌ಕ್ಲಸ್ಕಿ ಟ್ಯಾಬ್ಯುಲರ್ ವಿಧಾನ, ಎಸೆನ್ಷಿಯಲ್ ಪ್ರೈಮ್ ಇಂಪ್ಲಿಕಂಟ್ಸ್ (EPI), ಮತ್ತು ಸ್ಟ್ಯಾಟಿಕ್-1 ಹಜಾರ್ಡ್ ನಿವಾರಣೆ.",
@@ -403,7 +403,7 @@ int main() {
             "med_focus": "4-वेरिएबल K-Map में डोंट-केयर (`X`) ग्रुपिंग, SOP से POS रूपांतरण और कंसेंसस प्रमेय।",
             "med_traps": [
                 "डोंट-केयर (`X`) को केवल बड़ा ग्रुप बनाने के लिए शामिल करें; केवल `X` का ग्रुप न बनाएं।",
-                "K-Map के चारों कोने (`m0, m2, m8, m10`) मिलकर एक वैध क्वाड बनाते हैं।",
+                "K-Map के चारों कोने $(m_0, m_2, m_8, m_{10})$ मिलकर एक वैध क्वाड बनाते हैं।",
                 "POS निकालने के लिए `0` की ग्रुपिंग करें।"
             ],
             "hard_focus": "क्वाइन-मैकक्लस्की (Tabular) विधि, Essential Prime Implicants (EPI), और स्टैटिक-1 हैज़र्ड उन्मूलन।",

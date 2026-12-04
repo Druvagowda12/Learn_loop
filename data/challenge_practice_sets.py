@@ -497,7 +497,7 @@ Assume the caller prints the final return value of `mystery(4)`.
 ---
 
 ### Problem 3: Design / Synthesis Problem (Modular Fast Exponentiation & Memoized DP)
-Write a recursive C function `long long fastPowMod(long long base, long long exp, long long mod)` with $O(\\log \\text{{exp}})$ time using binary exponentiation (`T(n) = T(n/2) + O(1)`), avoiding overflow during squaring.
+Write a recursive C function `long long fastPowMod(long long base, long long exp, long long mod)` with $O(\\log \\text{{exp}})$ time using binary exponentiation ($T(n) = T(n/2) + O(1)$), avoiding overflow during squaring.
 
 {SOL_EN}
 - **Step 1 — Recurrence Justification:** Writing $a^n = (a^{{n/2}})^2$ for even $n$ and $a \\cdot (a^{{\\lfloor n/2 \\rfloor}})^2$ for odd $n$ halves `exp` at every call, giving depth $O(\\log n)$ instead of $O(n)$.
@@ -989,7 +989,7 @@ Identify every **Essential Prime Implicant (EPI)** and find the minimal SOP expr
   - Row `AB=10`: $m_{{11}}(1)$
 - **Step 2 — Form Maximal $2^k$ Implicants:**
   - **Quad 1 (Column `CD=11`: $m_3, m_7, m_{{15}}, m_{{11}}$):** Eliminates $A, B \\implies C D$. Essential because $m_{{11}}$ and $m_{{15}}$ are covered by no other group.
-  - **Quad 2 (Row `AB=00`: $m_0(d), m_1(1), m_3(1), m_2(d)$) OR Quad (`m_1, m_3, m_5(d), m_7`):**
+  - **Quad 2 (Row `AB=00`: $m_0(d), m_1(1), m_3(1), m_2(d)$) OR Quad ($m_1, m_3, m_5(d), m_7$):**
     - Using Row `AB=00` gives $A'B'$ (covers $m_1, m_3$).
     - Or using $m_1, m_3, m_5(d), m_7$ gives $A'D$ (also covers $m_1, m_3, m_7$).
 - **Step 3 — Minimal SOP:** $F(A,B,C,D) = CD + A'D$ (or equivalently $CD + A'B'$). Notice total boolean functions of $n=4$ variables is $2^{{2^4}} = 65536$.

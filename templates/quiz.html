@@ -563,6 +563,11 @@ Adaptive Quiz · {{ topic.name|localize }}
       if (el.dataset[lang]) el.textContent = el.dataset[lang];
     });
 
+    // Re-render any KaTeX equations inside updated questions/options
+    if (typeof window.renderLearnloopMath === 'function') {
+      window.renderLearnloopMath(document.getElementById('quiz-form') || document.body);
+    }
+
     // 4. Update navigation buttons
     document.querySelectorAll('.btn-prev-text').forEach(btn => {
       btn.textContent = lang === 'kn' ? '← ಹಿಂದಿನ ಪ್ರಶ್ನೆ' : (lang === 'hi' ? '← पिछला प्रश्न' : '← Previous');

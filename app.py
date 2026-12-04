@@ -384,6 +384,47 @@ def render_notes_markdown(text):
 
     text = re.sub(pattern, repl_code, text)
 
+    # 1.5 Normalize \(...\) / \[...\] and protect Math ($$...$$ and $...$) for KaTeX auto-render
+    text = re.sub(r'\\\[([\s\S]*?)\\\]', r'$$\1$$', text)
+    text = re.sub(r'\\\(([^\n]*?)\\\)', r'$\1$', text)
+
+    math_blocks = []
+
+    def repl_math_block(match):
+        expr = html.escape(match.group(1).strip())
+        card_html = (
+            f'<div class="katex-display-card my-4 p-4 bg-amber-50/80 border-l-4 border-[#e8a33d] '
+            f'rounded-r-2xl text-xs sm:text-sm text-[#10222c] overflow-x-auto shadow-xs leading-relaxed">'
+            f'$$\n{expr}\n$$</div>'
+        )
+        math_blocks.append(card_html)
+        return f"\n\n<!--MATH_BLOCK_{len(math_blocks)-1}-->\n\n"
+
+    text = re.sub(r'\$\$([\s\S]*?)\$\$', repl_math_block, text)
+
+    math_inlines = []
+
+    def repl_math_inline(match):
+        expr = html.escape(match.group(1).strip())
+        span_html = f'<span class="katex-inline text-[#10222c] px-0.5">${expr}$</span>'
+        math_inlines.append(span_html)
+        return f"<!--MATH_INLINE_{len(math_inlines)-1}-->"
+
+    text = re.sub(r'(?<!\\)\$([^\$\n]+?)(?<!\\)\$', repl_math_inline, text)
+
+    # 1.6 Protect inline code `...` before table/bold parsing so symbols like * or | stay untouched
+    inline_codes = []
+
+    def repl_inline_code(match):
+        code_html = (
+            f'<code class="px-1.5 py-0.5 rounded font-mono text-xs bg-[#ede6da] '
+            f'text-[#10222c] font-semibold border border-[#dcd3c4]">{html.escape(match.group(1))}</code>'
+        )
+        inline_codes.append(code_html)
+        return f"<!--INLINE_CODE_{len(inline_codes)-1}-->"
+
+    text = re.sub(r'`([^`\n]+)`', repl_inline_code, text)
+
     # 2. Markdown Tables
     lines = text.split('\n')
     out_lines = []
@@ -429,22 +470,7 @@ def render_notes_markdown(text):
 
     text = '\n'.join(out_lines)
 
-    # 3. Math Callout Blocks ($$ ... $$)
-    text = re.sub(
-        r'\$\$(.*?)\$\$',
-        r'<div class="my-4 p-4 bg-amber-50/80 border-l-4 border-[#e8a33d] rounded-r-2xl font-mono text-xs sm:text-sm text-[#10222c] overflow-x-auto font-semibold shadow-xs leading-relaxed">\1</div>',
-        text,
-        flags=re.DOTALL
-    )
-
-    # 4. Inline Math ($ ... $)
-    text = re.sub(
-        r'\$([^\$\n]+)\$',
-        r'<span class="font-mono bg-amber-100/70 text-[#10222c] px-1.5 py-0.5 rounded font-semibold text-xs mx-0.5 shadow-2xs">\1</span>',
-        text
-    )
-
-    # 5. Numbered Section Headers (## 1., ## 2., ## 3., ## 4.)
+    # 3. Numbered Section Headers (## 1., ## 2., ## 3., ## 4.)
     text = re.sub(
         r'^##\s+1\.\s+(.*)$',
         r'<div class="pt-6 pb-2"><h2 class="text-lg sm:text-xl font-serif font-bold text-[#10222c] flex items-center gap-2.5 border-b-2 border-[#1a6b5f] pb-2.5"><span class="w-7 h-7 rounded-lg bg-[#1a6b5f] text-white flex items-center justify-center text-xs font-sans font-bold shadow-xs">1</span><span>\1</span></h2></div>',
@@ -466,56 +492,129 @@ def render_notes_markdown(text):
         text, flags=re.MULTILINE
     )
 
-    # 6. General Subheadings (###, ##, and top-level # -> clean styled headings without raw #)
+    # 4. General Subheadings (###, ##, and top-level # -> clean styled headings without raw #)
     text = re.sub(r'^###\s+(.*)$', r'<h3 class="text-sm sm:text-base font-bold text-[#10222c] mt-5 mb-2 flex items-center gap-1.5"><span class="text-amber-600">▸</span> \1</h3>', text, flags=re.MULTILINE)
     text = re.sub(r'^##\s+(.*)$', r'<h2 class="text-base sm:text-lg font-bold text-[#10222c] mt-6 mb-2 border-b border-[#ede6da] pb-1">\1</h2>', text, flags=re.MULTILINE)
     text = re.sub(r'^#\s+(.*)$', r'<h3 class="text-lg sm:text-xl font-serif font-bold text-[#10222c] mt-1 mb-4 pb-2 border-b-2 border-[#e8a33d]/60">\1</h3>', text, flags=re.MULTILINE)
 
-    # 7. Checkpoints: - [x] ...
+    # 5. Checkpoints: - [x] ...
     text = re.sub(
-        r'^[•\-\*]\s+\[x\]\s+(.*)$',
+        r'^\s*[•\-\*]\s+\[x\]\s+(.*)$',
         r'<div class="flex items-start gap-3 my-2 p-3 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs sm:text-sm text-gray-800 shadow-2xs"><span class="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">✓</span><div class="leading-relaxed">\1</div></div>',
         text, flags=re.MULTILINE
     )
 
-    # 8. Standard bullet points: - ...
-    text = re.sub(
-        r'^[•\-\*]\s+(.*)$',
-        r'<li class="ml-4 list-disc text-gray-700 my-1.5 text-xs sm:text-sm leading-relaxed">\1</li>',
-        text, flags=re.MULTILINE
-    )
-
-    # 9. Blockquotes (> ...)
+    # 6. Blockquotes (> ...) & Horizontal dividers (---)
     text = re.sub(
         r'^>\s+(.*)$',
         r'<blockquote class="p-3.5 my-3.5 bg-[#ede6da]/60 border-l-4 border-[#1a6b5f] text-xs sm:text-sm text-gray-700 rounded-r-xl italic leading-relaxed">\1</blockquote>',
         text, flags=re.MULTILINE
     )
-
-    # 10. Bold & Inline Code
-    text = re.sub(r'\*\*([^*]+)\*\*', r'<strong class="font-bold text-[#10222c]">\1</strong>', text)
-    text = re.sub(r'`([^`]+)`', r'<code class="px-1.5 py-0.5 rounded font-mono text-xs bg-[#ede6da] text-[#10222c] font-semibold border border-[#dcd3c4]">\1</code>', text)
-
-    # 11. Horizontal divider
     text = re.sub(r'^---$', r'<hr class="my-6 border-[#e2dacd]">', text, flags=re.MULTILINE)
 
-    # 12. Paragraph breaks
-    paragraphs = text.split('\n\n')
-    processed_p = []
-    for p in paragraphs:
-        p_strip = p.strip()
-        if not p_strip:
-            continue
-        if p_strip.startswith('<div') or p_strip.startswith('<table') or p_strip.startswith('<h') or p_strip.startswith('<details') or p_strip.startswith('<!--CODE_BLOCK_') or p_strip.startswith('<!--SVG_BLOCK_') or p_strip.startswith('<!--SOLUTION_BLOCK_') or p_strip.startswith('<blockquote') or p_strip.startswith('<hr'):
-            processed_p.append(p_strip)
-        elif p_strip.startswith('<li'):
-            processed_p.append(f'<ul class="my-2.5 space-y-1">{p_strip}</ul>')
+    # 7. Bold (**...**) & split any inline dash sub-lists onto dedicated lines
+    text = re.sub(r'\*\*([^*]+)\*\*', r'<strong class="font-bold text-[#10222c]">\1</strong>', text)
+    text = re.sub(r'([:;])[ \t]+-[ \t]+(?=<strong)', r'\1\n- ', text)
+    text = re.sub(r'(?<=[^\n])[ \t]+-[ \t]+(?=<strong[^>]*>[^<]+:</strong>)', r'\n- ', text)
+
+    # Isolate standalone block placeholders on their own lines
+    text = re.sub(r'(<!--(?:CODE|SVG|SOLUTION|MATH)_BLOCK_\d+-->)', r'\n\1\n', text)
+
+    # 8. Block & Nested List State-Machine Parser (handles bullets, indented sub-bullets, numbered lists, paragraphs)
+    out_blocks = []
+    para_lines = []
+    ul_items = []
+    sub_ul_items = []
+    ol_items = []
+    ol_start = 1
+
+    def flush_sub_ul():
+        nonlocal sub_ul_items
+        if not sub_ul_items:
+            return
+        sub_html = '<ul class="mt-1.5 ml-5 list-[circle] space-y-1.5 text-xs sm:text-sm text-gray-700 leading-relaxed">' + ''.join(sub_ul_items) + '</ul>'
+        sub_ul_items = []
+        if ul_items:
+            ul_items[-1] = ul_items[-1][:-5] + sub_html + '</li>'
+        elif ol_items:
+            ol_items[-1] = ol_items[-1][:-5] + sub_html + '</li>'
         else:
-            processed_p.append(f'<p class="text-xs sm:text-sm text-gray-700 leading-relaxed my-2">{p_strip.replace(chr(10), "<br>")}</p>')
+            out_blocks.append(sub_html)
 
-    result = '\n'.join(processed_p)
+    def flush_lists():
+        nonlocal ul_items, ol_items
+        flush_sub_ul()
+        if ul_items:
+            out_blocks.append('<ul class="my-2.5 ml-5 list-disc space-y-1.5 text-xs sm:text-sm text-gray-700 leading-relaxed">' + ''.join(ul_items) + '</ul>')
+            ul_items = []
+        if ol_items:
+            start_attr = f' start="{ol_start}"' if ol_start != 1 else ''
+            out_blocks.append(f'<ol{start_attr} class="my-2.5 ml-5 list-decimal space-y-2 text-xs sm:text-sm text-gray-700 leading-relaxed">' + ''.join(ol_items) + '</ol>')
+            ol_items = []
 
-    # Restore code blocks, SVG diagrams, and collapsible solution cards
+    def flush_para():
+        nonlocal para_lines
+        if para_lines:
+            joined = '<br>'.join(para_lines)
+            out_blocks.append(f'<p class="text-xs sm:text-sm text-gray-700 leading-relaxed my-2.5">{joined}</p>')
+            para_lines = []
+
+    block_prefixes = ('<div', '<table', '<h', '<details', '<blockquote', '<hr', '<!--CODE_BLOCK_', '<!--SVG_BLOCK_', '<!--SOLUTION_BLOCK_', '<!--MATH_BLOCK_')
+
+    for raw_line in text.split('\n'):
+        stripped = raw_line.strip()
+        if not stripped:
+            flush_para()
+            flush_lists()
+            continue
+
+        if stripped.startswith(block_prefixes):
+            flush_para()
+            flush_lists()
+            out_blocks.append(stripped)
+            continue
+
+        bullet_m = re.match(r'^(\s*)[•\-\*]\s+(.*)$', raw_line)
+        if bullet_m:
+            flush_para()
+            indent = len(bullet_m.group(1))
+            item_text = bullet_m.group(2).strip()
+            li_html = f'<li class="leading-relaxed">{item_text}</li>'
+            if indent >= 2 and (ul_items or ol_items):
+                sub_ul_items.append(li_html)
+            else:
+                flush_sub_ul()
+                if ol_items:
+                    flush_lists()
+                ul_items.append(li_html)
+            continue
+
+        num_m = re.match(r'^(\s*)(\d+)\.\s+(.*)$', raw_line)
+        if num_m:
+            flush_para()
+            flush_sub_ul()
+            if ul_items:
+                flush_lists()
+            if not ol_items:
+                ol_start = int(num_m.group(2))
+            ol_items.append(f'<li class="leading-relaxed">{num_m.group(3).strip()}</li>')
+            continue
+
+        flush_lists()
+        para_lines.append(stripped)
+
+    flush_para()
+    flush_lists()
+
+    result = '\n'.join(out_blocks)
+
+    # 9. Restore inline code, KaTeX formulas, fenced code blocks, SVG diagrams, and collapsible solution cards
+    for i, ic in enumerate(inline_codes):
+        result = result.replace(f"<!--INLINE_CODE_{i}-->", ic)
+    for i, mi in enumerate(math_inlines):
+        result = result.replace(f"<!--MATH_INLINE_{i}-->", mi)
+    for i, mb in enumerate(math_blocks):
+        result = result.replace(f"<!--MATH_BLOCK_{i}-->", mb)
     for i, cb in enumerate(code_blocks):
         result = result.replace(f"<!--CODE_BLOCK_{i}-->", cb)
     for i, sb in enumerate(svg_blocks):

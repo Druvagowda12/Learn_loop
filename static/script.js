@@ -98,8 +98,22 @@ function formatMarkdown(text) {
     .replace(/>/g, '&gt;');
 
   // Code blocks: ```c ... ```
+  const codePlaceholders = [];
   safe = safe.replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (match, lang, code) => {
-    return `<pre class="bg-[#10222c] text-emerald-300 p-2.5 rounded-xl my-2 overflow-x-auto text-[11px] font-mono leading-relaxed border border-[#213947] whitespace-pre"><code>${code.trim()}</code></pre>`;
+    const htmlBlock = `<pre class="bg-[#10222c] text-emerald-300 p-2.5 rounded-xl my-2 overflow-x-auto text-[11px] font-mono leading-relaxed border border-[#213947] whitespace-pre"><code>${code.trim()}</code></pre>`;
+    codePlaceholders.push(htmlBlock);
+    return `__CHAT_CODE_${codePlaceholders.length - 1}__`;
+  });
+
+  // Protect Display Math $$...$$ and Inline Math $...$ for KaTeX auto-render
+  const mathPlaceholders = [];
+  safe = safe.replace(/\$\$([\s\S]*?)\$\$/g, (match, expr) => {
+    mathPlaceholders.push(`<div class="katex-display-card my-2 p-2.5 bg-white/80 border-l-4 border-[#e8a33d] rounded-r-xl overflow-x-auto">$$${expr}$$</div>`);
+    return `__CHAT_MATH_${mathPlaceholders.length - 1}__`;
+  });
+  safe = safe.replace(/(^|[^\\])\$([^\n$]+?)\$/g, (match, prefix, expr) => {
+    mathPlaceholders.push(`<span class="katex-inline">$${expr}$</span>`);
+    return `${prefix}__CHAT_MATH_${mathPlaceholders.length - 1}__`;
   });
 
   // Inline code: `code`
@@ -108,14 +122,18 @@ function formatMarkdown(text) {
   // Bold: **text**
   safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-bold text-[#10222c]">$1</strong>');
 
-  // Math expressions: $formula$
-  safe = safe.replace(/\$([^$]+)\$/g, '<span class="font-mono bg-white/70 px-1 rounded text-[#1a6b5f] font-semibold mx-0.5">$1</span>');
-
   // Bullet points
   safe = safe.replace(/^[•\-\*]\s+(.+)$/gm, '<li class="ml-3.5 list-disc my-0.5">$1</li>');
 
   // Newlines to <br> to preserve line breaks cleanly
   safe = safe.replace(/\n/g, '<br>');
+
+  mathPlaceholders.forEach((mHtml, idx) => {
+    safe = safe.replace(`__CHAT_MATH_${idx}__`, mHtml);
+  });
+  codePlaceholders.forEach((cHtml, idx) => {
+    safe = safe.replace(`__CHAT_CODE_${idx}__`, cHtml);
+  });
 
   return safe;
 }
@@ -142,6 +160,9 @@ function appendChatMessage(sender, text) {
 
   msgDiv.appendChild(bubble);
   container.appendChild(msgDiv);
+  if (sender === 'assistant' && typeof window.renderLearnloopMath === 'function') {
+    window.renderLearnloopMath(bubble);
+  }
   container.scrollTop = container.scrollHeight;
 }
 
