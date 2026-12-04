@@ -596,5 +596,44 @@ def test_faculty_notes_manager_tiers_badges_and_ai_draft(client):
         assert data['draft'].get(field)
 
 
+def test_grounded_svg_diagrams_in_notes_and_quizzes(client):
+    """Verify grounded inline <svg> diagrams render in white cards for Circuit Analysis & Digital Electronics."""
+    with app.app_context():
+        ohm_topic = Topic.query.filter_by(name="Ohm's & Kirchhoff's Laws").first()
+        bool_topic = Topic.query.filter_by(name="Boolean Algebra & Logic Simplification").first()
+        assert ohm_topic is not None
+        assert bool_topic is not None
+
+        ohm_svgs = Question.query.filter_by(topic_id=ohm_topic.id).filter(Question.diagram_svg.isnot(None)).all()
+        bool_svgs = Question.query.filter_by(topic_id=bool_topic.id).filter(Question.diagram_svg.isnot(None)).all()
+        assert len(ohm_svgs) >= 2
+        assert len(bool_svgs) >= 2
+        assert all('<svg' in q.diagram_svg for q in ohm_svgs + bool_svgs)
+
+        med_note = Resource.query.filter_by(topic_id=ohm_topic.id, type='notes', difficulty='medium').first()
+        assert med_note is not None
+        assert '<svg' in (med_note.content or '')
+        assert '<svg' in (med_note.content_kn or '')
+        assert '<svg' in (med_note.content_hi or '')
+        note_id = med_note.id
+        ohm_tid = ohm_topic.id
+
+    client.post('/login', data={'email': 'student1@demo.test', 'password': 'learnloop123'})
+
+    # Notes reader wraps inline SVG in clean white figure card across EN, KN, and HI
+    for lang in ('en', 'kn', 'hi'):
+        res_note = client.get(f'/resource/{note_id}?lang={lang}')
+        assert res_note.status_code == 200
+        assert b'svg-figure-card' in res_note.data
+        assert b'background: #ffffff; border: 1px solid #e5e7eb;' in res_note.data
+        assert b'<svg' in res_note.data
+
+    # Quiz view renders white diagram card above question when questions have diagram_svg
+    res_quiz = client.get(f'/quiz/{ohm_tid}')
+    assert res_quiz.status_code == 200
+    assert b'quiz-diagram-card' in res_quiz.data
+    assert b'<svg' in res_quiz.data
+
+
 
 

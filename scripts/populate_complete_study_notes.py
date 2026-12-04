@@ -18,9 +18,10 @@ import sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from app import app, db
-from models import Topic, Resource, Lesson
+from models import Topic, Resource, Lesson, Question
 from data.complete_study_notes import COMPLETE_STUDY_NOTES
 from data.tiered_study_notes import TIERED_STUDY_NOTES
+from data.grounded_svg_diagrams import NOTE_DIAGRAMS, attach_svg_to_note_markdown, get_question_diagram_svg
 
 
 def _upsert_note_resource(topic, difficulty: str, target_level: str, payload: dict) -> str:
@@ -56,6 +57,12 @@ def _upsert_note_resource(topic, difficulty: str, target_level: str, payload: di
     res.content = payload['content_en']
     res.content_kn = payload['content_kn']
     res.content_hi = payload['content_hi']
+
+    svg_diagram = NOTE_DIAGRAMS.get((topic.name, difficulty))
+    if svg_diagram:
+        res.content = attach_svg_to_note_markdown(res.content, svg_diagram)
+        res.content_kn = attach_svg_to_note_markdown(res.content_kn, svg_diagram)
+        res.content_hi = attach_svg_to_note_markdown(res.content_hi, svg_diagram)
     return action
 
 
@@ -92,17 +99,27 @@ def populate_study_notes():
                 counts['hard'][act_hard] += 1
 
             # 4. Synchronize Lesson records if modules exist
+            easy_svg = NOTE_DIAGRAMS.get((topic_name, 'easy'))
             lessons = Lesson.query.filter(Lesson.title.ilike(f"%{topic_name}%")).all()
             for lesson in lessons:
-                lesson.notes_en = easy_data['content_en']
-                lesson.notes_kn = easy_data['content_kn']
-                lesson.notes_hi = easy_data['content_hi']
+                lesson.notes_en = attach_svg_to_note_markdown(easy_data['content_en'], easy_svg)
+                lesson.notes_kn = attach_svg_to_note_markdown(easy_data['content_kn'], easy_svg)
+                lesson.notes_hi = attach_svg_to_note_markdown(easy_data['content_hi'], easy_svg)
                 updated_lessons += 1
+
+        # 5. Synchronize grounded diagram_svg on matching quiz questions
+        updated_questions = 0
+        for q in Question.query.join(Topic).all():
+            svg = get_question_diagram_svg(q.text or "", q.topic.name if q.topic else "")
+            if svg and q.diagram_svg != svg:
+                q.diagram_svg = svg
+                updated_questions += 1
 
         db.session.commit()
         for tier in ('easy', 'medium', 'hard'):
             print(f"[SUCCESS] {tier.capitalize():<6} notes: {counts[tier]['created']} created, {counts[tier]['updated']} updated.")
         print(f"[SUCCESS] Lessons synchronized: {updated_lessons} updated.")
+        print(f"[SUCCESS] Question diagrams attached/updated: {updated_questions}.")
 
         total_notes = Resource.query.filter_by(type='notes').count()
         print(f"\nTotal study notes in database: {total_notes} (across {len(topics)} topics)")

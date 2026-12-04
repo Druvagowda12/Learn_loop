@@ -336,6 +336,12 @@ Adaptive Quiz · {{ topic.name|localize }}
                 {% if user_lang == 'kn' %}{{ q.subtopic_kn or q.subtopic }}{% elif user_lang == 'hi' %}{{ q.subtopic_hi or q.subtopic }}{% else %}{{ q.subtopic }}{% endif %}
               </span>
             </span>
+            {% if q.diagram_svg %}
+            <div class="quiz-diagram-card my-3 flex justify-center overflow-x-auto shadow-xs"
+                 style="background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; max-width: 100%;">
+              {{ q.diagram_svg | safe }}
+            </div>
+            {% endif %}
             <h2 class="text-base sm:text-lg font-medium text-[#10222c] mt-1.5 leading-relaxed">
               <span class="q-num">{{ loop.index }}. </span>
               <span class="question-text"

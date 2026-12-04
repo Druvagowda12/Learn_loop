@@ -298,7 +298,22 @@ def render_notes_markdown(text):
     if not text:
         return ""
 
-    # 1. Protect code blocks ```lang ... ```
+    # 1. Protect code blocks ```lang ... ``` and inline <svg>...</svg> diagrams
+    svg_blocks = []
+
+    def repl_svg(match):
+        svg_html = match.group(0).strip()
+        card_html = (
+            f'<div class="svg-figure-card my-4 shadow-xs flex justify-center overflow-x-auto" '
+            f'style="background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; max-width: 100%;">'
+            f'{svg_html}'
+            f'</div>'
+        )
+        svg_blocks.append(card_html)
+        return f"\n\n<!--SVG_BLOCK_{len(svg_blocks)-1}-->\n\n"
+
+    text = re.sub(r'<svg\b[^>]*>[\s\S]*?</svg>', repl_svg, text)
+
     code_blocks = []
     pattern = r'```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```'
 
@@ -447,7 +462,7 @@ def render_notes_markdown(text):
         p_strip = p.strip()
         if not p_strip:
             continue
-        if p_strip.startswith('<div') or p_strip.startswith('<table') or p_strip.startswith('<h') or p_strip.startswith('<!--CODE_BLOCK_') or p_strip.startswith('<blockquote') or p_strip.startswith('<hr'):
+        if p_strip.startswith('<div') or p_strip.startswith('<table') or p_strip.startswith('<h') or p_strip.startswith('<!--CODE_BLOCK_') or p_strip.startswith('<!--SVG_BLOCK_') or p_strip.startswith('<blockquote') or p_strip.startswith('<hr'):
             processed_p.append(p_strip)
         elif p_strip.startswith('<li'):
             processed_p.append(f'<ul class="my-2.5 space-y-1">{p_strip}</ul>')
@@ -456,9 +471,11 @@ def render_notes_markdown(text):
 
     result = '\n'.join(processed_p)
 
-    # Restore code blocks
+    # Restore code blocks and SVG diagrams
     for i, cb in enumerate(code_blocks):
         result = result.replace(f"<!--CODE_BLOCK_{i}-->", cb)
+    for i, sb in enumerate(svg_blocks):
+        result = result.replace(f"<!--SVG_BLOCK_{i}-->", sb)
 
     return result
 
@@ -519,6 +536,14 @@ def api_translations(lang):
 with app.app_context():
     try:
         db.create_all()
+        from sqlalchemy import inspect as sa_inspect, text as sa_text
+        q_cols = [c['name'] for c in sa_inspect(db.engine).get_columns('questions')]
+        if 'diagram_svg' not in q_cols:
+            if db.engine.dialect.name == 'postgresql':
+                db.session.execute(sa_text("ALTER TABLE questions ADD COLUMN IF NOT EXISTS diagram_svg TEXT;"))
+            else:
+                db.session.execute(sa_text("ALTER TABLE questions ADD COLUMN diagram_svg TEXT;"))
+            db.session.commit()
         if not Subject.query.first():
             seed_database(app)
     except Exception as e:

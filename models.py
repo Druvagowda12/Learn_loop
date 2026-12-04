@@ -108,6 +108,9 @@ class Question(BaseModel):
     explanation_hi = db.Column(db.Text, nullable=True)
     subtopic_hi = db.Column(db.String(255), nullable=True)
 
+    # Optional grounded inline SVG schematic/logic diagram
+    diagram_svg = db.Column(db.Text, nullable=True)
+
     @property
     def correct_index(self) -> int:
         mapping = {'A': 0, 'B': 1, 'C': 2, 'D': 3}
@@ -157,6 +160,7 @@ class Question(BaseModel):
             'difficulty': self.difficulty,
             'subtopic': subtopic,
             'correct_index': self.correct_index,
+            'diagram_svg': self.diagram_svg,
         }
         if include_answer:
             data['correct_option'] = self.correct_option

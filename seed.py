@@ -15,6 +15,7 @@ from models import db, User, Subject, Topic, Question, Attempt, AttemptAnswer, T
 from engine import topic_mastery
 from scripts.bilingual_resources_data import TOPIC_RESOURCES_KN
 from scripts.curriculum_translations import ALL_CURRICULUM_QUESTIONS
+from data.grounded_svg_diagrams import NOTE_DIAGRAMS, attach_svg_to_note_markdown, get_question_diagram_svg
 
 def seed_database(app):
     with app.app_context():
@@ -100,7 +101,8 @@ def seed_database(app):
                     option_d_hi=item["option_d_hi"],
                     option_e_hi=None,
                     explanation_hi=item["explanation_hi"],
-                    subtopic_hi=item["subtopic_hi"]
+                    subtopic_hi=item["subtopic_hi"],
+                    diagram_svg=get_question_diagram_svg(item["text"], t_obj.name)
                 )
                 db.session.add(q)
         db.session.flush()
@@ -121,21 +123,24 @@ def seed_database(app):
                 description=f"Concise engineering lecture notes covering fundamental principles, key definitions, and VTU exam highlights for {name}.",
                 description_kn=notes_kn.get('desc_kn', f"{name} ವಿಷಯದ ಕುರಿತು VTU ಪರೀಕ್ಷಾ ಸಾರಾಂಶ ಮತ್ತು ಪ್ರಮುಖ ವ್ಯಾಖ್ಯಾನಗಳು."),
                 url=None,
-                content=(
-                    f"# Study Notes: {name}\n\n"
-                    f"## 1. Introduction and Foundations\n"
-                    f"In this module on **{name}**, students review core theoretical mechanisms and circuit/code behavior. "
-                    f"Understanding foundational principles ensures strong problem-solving skills in exams and laboratory practicals.\n\n"
-                    f"## 2. Key Formulas & Definitions\n"
-                    f"- Always pay attention to boundary conditions, units, and polarities.\n"
-                    f"- Review standard analytical procedures before applying shortcuts.\n"
-                    f"- Trace through step-by-step logic during numerical verification.\n\n"
-                    f"## 3. Common Student Pitfalls\n"
-                    f"- Avoid skipping intermediate algebraic or memory-state steps.\n"
-                    f"- Double-check sign conventions and reference node selections.\n\n"
-                    f"> *Tip: Review this summary and solve the worked numericals before taking your adaptive quiz.*"
+                content=attach_svg_to_note_markdown(
+                    (
+                        f"# Study Notes: {name}\n\n"
+                        f"## 1. Introduction and Foundations\n"
+                        f"In this module on **{name}**, students review core theoretical mechanisms and circuit/code behavior. "
+                        f"Understanding foundational principles ensures strong problem-solving skills in exams and laboratory practicals.\n\n"
+                        f"## 2. Key Formulas & Definitions\n"
+                        f"- Always pay attention to boundary conditions, units, and polarities.\n"
+                        f"- Review standard analytical procedures before applying shortcuts.\n"
+                        f"- Trace through step-by-step logic during numerical verification.\n\n"
+                        f"## 3. Common Student Pitfalls\n"
+                        f"- Avoid skipping intermediate algebraic or memory-state steps.\n"
+                        f"- Double-check sign conventions and reference node selections.\n\n"
+                        f"> *Tip: Review this summary and solve the worked numericals before taking your adaptive quiz.*"
+                    ),
+                    NOTE_DIAGRAMS.get((name, "easy"))
                 ),
-                content_kn=notes_kn.get('content_kn'),
+                content_kn=attach_svg_to_note_markdown(notes_kn.get('content_kn'), NOTE_DIAGRAMS.get((name, "easy"))),
                 target_level="low",
                 difficulty="easy",
                 needs_review=False
@@ -247,6 +252,7 @@ def seed_database(app):
                 for tier_key, target_lvl in (('medium', 'medium'), ('hard', 'high')):
                     t_data = tiered.get(tier_key)
                     if t_data:
+                        tier_svg = NOTE_DIAGRAMS.get((name, tier_key))
                         db.session.add(Resource(
                             topic_id=topic_obj.id,
                             type="notes",
@@ -257,9 +263,9 @@ def seed_database(app):
                             description_kn=t_data['desc_kn'],
                             description_hi=t_data['desc_hi'],
                             url=None,
-                            content=t_data['content_en'],
-                            content_kn=t_data['content_kn'],
-                            content_hi=t_data['content_hi'],
+                            content=attach_svg_to_note_markdown(t_data['content_en'], tier_svg),
+                            content_kn=attach_svg_to_note_markdown(t_data['content_kn'], tier_svg),
+                            content_hi=attach_svg_to_note_markdown(t_data['content_hi'], tier_svg),
                             target_level=target_lvl,
                             difficulty=tier_key,
                             needs_review=False
