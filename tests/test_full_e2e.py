@@ -635,5 +635,51 @@ def test_grounded_svg_diagrams_in_notes_and_quizzes(client):
     assert b'<svg' in res_quiz.data
 
 
+def test_challenge_practice_sets_grounded_and_collapsible(client):
+    """Verify all 14 Challenge Practice sets replace generic templates, render <h3> cleanly, and wrap solutions in collapsible <details>."""
+    from app import render_notes_markdown
+
+    with app.app_context():
+        practice_rows = Resource.query.filter_by(type='practice').all()
+        assert len(practice_rows) == 14
+
+        for res in practice_rows:
+            for lang, md_text in (('en', res.content), ('kn', res.content_kn), ('hi', res.content_hi)):
+                assert md_text, f"Missing {lang} practice content for resource {res.id}"
+                assert '20% variation' not in md_text
+                rendered = render_notes_markdown(md_text)
+                assert '<h3 ' in rendered, f"Missing <h3> heading in {res.title} ({lang})"
+                assert ':::solution' not in rendered and ':::' not in rendered
+                assert rendered.count('<details class="solution-toggle') == 3
+
+        sample_id = practice_rows[0].id
+        circuit_prac = (
+            Resource.query.join(Topic)
+            .filter(Topic.name == "Ohm's & Kirchhoff's Laws", Resource.type == 'practice')
+            .first()
+        )
+        assert circuit_prac is not None
+        circuit_prac_id = circuit_prac.id
+
+    client.post('/login', data={'email': 'student1@demo.test', 'password': 'learnloop123'})
+
+    for lang, expected_label in (
+        ('en', 'Show Step-by-Step Solution'.encode('utf-8')),
+        ('kn', 'ಹಂತ-ಹಂತದ ಪರಿಹಾರವನ್ನು ತೋರಿಸಿ'.encode('utf-8')),
+        ('hi', 'चरण-दर-चरण समाधान दिखाएं'.encode('utf-8')),
+    ):
+        client.get(f'/set_language/{lang}', follow_redirects=False)
+        resp = client.get(f'/resource/{sample_id}')
+        assert resp.status_code == 200
+        assert b'<details class="solution-toggle' in resp.data
+        assert expected_label in resp.data
+        assert b'# Practice Exercises:' not in resp.data
+
+    client.get('/set_language/en', follow_redirects=False)
+    resp_circuit = client.get(f'/resource/{circuit_prac_id}')
+    assert resp_circuit.status_code == 200
+    assert b'<svg' in resp_circuit.data
+
+
 
 

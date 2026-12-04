@@ -33,7 +33,7 @@
   <div class="mb-6 flex flex-wrap items-center justify-between gap-4 text-xs text-gray-500">
     <div class="flex items-center gap-2">
       <a href="{{ url_for('resources') }}" class="hover:text-[#1a6b5f]">
-        {% if user_lang == 'kn' %}ಸಂಪನ್ಮೂಲ ಭಂಡಾರ{% else %}Repository{% endif %}
+        {% if user_lang == 'kn' %}ಸಂಪನ್ಮೂಲ ಭಂಡಾರ{% elif user_lang == 'hi' %}संसाधन भंडार{% else %}Repository{% endif %}
       </a>
       <span>/</span>
       <span class="text-[#1a6b5f] font-semibold">{{ resource.topic.subject.name|localize }}</span>
@@ -80,7 +80,7 @@
     <header class="border-b border-[#ede6da] pb-6">
       <div class="flex items-center justify-between mb-2">
         <span class="eyebrow">
-          {% if user_lang == 'kn' %}ಕಲಿಕಾ ಸಂಪನ್ಮೂಲ{% else %}Learning Material{% endif %}
+          {% if user_lang == 'kn' %}ಕಲಿಕಾ ಸಂಪನ್ಮೂಲ{% elif user_lang == 'hi' %}अध्ययन सामग्री{% else %}Learning Material{% endif %}
         </span>
         <span class="text-xs px-2.5 py-0.5 rounded-full font-bold {% if user_lang == 'kn' %}bg-amber-100 text-amber-900 border border-amber-300{% elif user_lang == 'hi' %}bg-orange-100 text-orange-900 border border-orange-300{% else %}bg-emerald-50 text-emerald-800 border border-emerald-200{% endif %}">
           {% if user_lang == 'kn' %}ಕನ್ನಡ ಆವೃತ್ತಿ ಸಕ್ರಿಯವಾಗಿದೆ{% elif user_lang == 'hi' %}हिन्दी संस्करण सक्रिय है{% else %}English Version Active{% endif %}
@@ -182,7 +182,7 @@
       <div class="text-xs text-emerald-700 flex items-center gap-1.5">
         <svg class="w-4 h-4 text-emerald-600" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
         <span>
-          {% if user_lang == 'kn' %}ಈ ಸಂಪನ್ಮೂಲವನ್ನು ಓದಿದ್ದೀರಿ. ನಿಮ್ಮ ಪ್ರಗತಿಯಲ್ಲಿ ದಾಖಲಾಗಿದೆ.{% else %}Reading this resource logged towards your topic progress.{% endif %}
+          {% if user_lang == 'kn' %}ಈ ಸಂಪನ್ಮೂಲವನ್ನು ಓದಿದ್ದೀರಿ. ನಿಮ್ಮ ಪ್ರಗತಿಯಲ್ಲಿ ದಾಖಲಾಗಿದೆ.{% elif user_lang == 'hi' %}यह संसाधन आपकी विषय प्रगति में दर्ज कर लिया गया है।{% else %}Reading this resource logged towards your topic progress.{% endif %}
         </span>
       </div>
 

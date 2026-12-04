@@ -221,23 +221,23 @@ def seed_database(app):
                 needs_review=False
             )
 
-            # 4. Practice Problem Set
+            # 4. Practice Problem Set (Hard difficulty — topic-specific with collapsible step-by-step solutions)
+            from data.challenge_practice_sets import CHALLENGE_PRACTICE_SETS
             practice_kn = kn_data.get('practice', {})
+            c_prac = CHALLENGE_PRACTICE_SETS.get(name, {})
             res_practice = Resource(
                 topic_id=topic_obj.id,
                 type="practice",
-                title=f"Challenge Practice Problem Set: {name}",
-                title_kn=practice_kn.get('title_kn', f"ಸವಾಲಿನ ಅಭ್ಯಾಸ ಪ್ರಶ್ನೆಗಳು: {name}"),
-                description=f"Higher-order thinking questions and exam-style problem scenarios for {name}.",
-                description_kn=practice_kn.get('desc_kn', f"{name} ಪರೀಕ್ಷಾ ಮಾದರಿಯ ಪ್ರಶ್ನೆಗಳು."),
+                title=c_prac.get('title', f"Challenge Practice Problem Set: {name}"),
+                title_kn=c_prac.get('title_kn', practice_kn.get('title_kn', f"ಸವಾಲಿನ ಅಭ್ಯಾಸ ಪ್ರಶ್ನೆಗಳು: {name}")),
+                title_hi=c_prac.get('title_hi', f"चुनौती अभ्यास समस्या सेट: {name}"),
+                description=c_prac.get('desc', f"Higher-order thinking questions and exam-style problem scenarios for {name}."),
+                description_kn=c_prac.get('desc_kn', practice_kn.get('desc_kn', f"{name} ಪರೀಕ್ಷಾ ಮಾದರಿಯ ಪ್ರಶ್ನೆಗಳು.")),
+                description_hi=c_prac.get('desc_hi', f"{name} के लिए उच्च स्तरीय अभ्यास समस्याएं।"),
                 url=None,
-                content=(
-                    f"# Practice Exercises: {name}\n\n"
-                    f"1. **Conceptual Challenge:** Explain how changing the operating parameters impacts the response time and efficiency in {name}.\n\n"
-                    f"2. **Numerical Problem:** Derive the analytical solution given a 20% variation in the boundary conditions.\n\n"
-                    f"3. **Synthesis Question:** Design an optimized implementation that minimizes hardware footprint / computational overhead."
-                ),
-                content_kn=practice_kn.get('content_kn'),
+                content=c_prac.get('content_en', f"# Practice Exercises: {name}\n\nNo practice problems seeded."),
+                content_kn=c_prac.get('content_kn', practice_kn.get('content_kn')),
+                content_hi=c_prac.get('content_hi'),
                 target_level="high",
                 difficulty="hard",
                 needs_review=False

@@ -618,3 +618,37 @@ h3,
 ::-webkit-scrollbar-thumb:hover {
   background: #b5a997;
 }
+
+/* Collapsible Step-by-Step Solution Cards & Mobile Overflow Guards */
+details.solution-toggle summary::-webkit-details-marker {
+  display: none;
+}
+
+details.solution-toggle summary::marker {
+  display: none;
+  content: "";
+}
+
+details.solution-toggle[open] .solution-label-closed,
+details.solution-toggle[open] .solution-chevron-closed {
+  display: none;
+}
+
+details.solution-toggle[open] .solution-label-open,
+details.solution-toggle[open] .solution-chevron-open {
+  display: inline;
+}
+
+.study-notes-body .svg-figure-card svg,
+.solution-body svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+.study-notes-body pre,
+.solution-body pre,
+.solution-body .code-block-wrapper {
+  max-width: 100%;
+  overflow-x: auto;
+}

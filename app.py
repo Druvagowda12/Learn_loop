@@ -294,9 +294,52 @@ def localize_text(text):
 
 
 def render_notes_markdown(text):
-    """Renders structured Markdown notes with syntax-highlighted code blocks, copy buttons, formula boxes, and checklists."""
+    """Renders structured Markdown notes with syntax-highlighted code blocks, copy buttons, formula boxes, collapsible solutions, and checklists."""
     if not text:
         return ""
+
+    # 0. Protect & recursively render collapsible :::solution[Show | Hide] ... ::: blocks
+    solution_blocks = []
+
+    def repl_solution(match):
+        raw_label = (match.group(1) or "").strip()
+        inner_md = (match.group(2) or "").strip()
+        if "|" in raw_label:
+            show_lbl, hide_lbl = [part.strip() for part in raw_label.split("|", 1)]
+        elif raw_label:
+            show_lbl = raw_label
+            hide_lbl = "Hide Solution"
+        else:
+            show_lbl = "Show Step-by-Step Solution"
+            hide_lbl = "Hide Solution"
+
+        inner_html = render_notes_markdown(inner_md)
+        details_html = (
+            f'<details class="solution-toggle group my-4 rounded-2xl border border-[#d8cebe] bg-[#fbf8f1] shadow-xs overflow-hidden max-w-full">'
+            f'  <summary class="flex items-center justify-between gap-3 px-4 py-3 cursor-pointer select-none bg-[#ede6da]/80 hover:bg-[#ede6da] text-[#10222c] border-l-4 border-[#1a6b5f] font-bold text-xs sm:text-sm transition-colors list-none">'
+            f'    <span class="flex items-center gap-2.5 min-w-0">'
+            f'      <span class="w-6 h-6 rounded-lg bg-[#1a6b5f] text-[#e8a33d] flex items-center justify-center text-xs font-extrabold shrink-0">★</span>'
+            f'      <span class="solution-label-closed group-open:hidden truncate">{html.escape(show_lbl)}</span>'
+            f'      <span class="solution-label-open hidden group-open:inline text-[#1a6b5f] truncate">{html.escape(hide_lbl)}</span>'
+            f'    </span>'
+            f'    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#10222c] text-[#e8a33d] text-[11px] font-bold shrink-0">'
+            f'      <span class="solution-chevron-closed group-open:hidden">▼</span>'
+            f'      <span class="solution-chevron-open hidden group-open:inline">▲</span>'
+            f'    </span>'
+            f'  </summary>'
+            f'  <div class="solution-body p-4 sm:p-5 border-t border-[#e2dacd] bg-white/90 space-y-3 overflow-x-auto max-w-full">'
+            f'    {inner_html}'
+            f'  </div>'
+            f'</details>'
+        )
+        solution_blocks.append(details_html)
+        return f"\n\n<!--SOLUTION_BLOCK_{len(solution_blocks)-1}-->\n\n"
+
+    text = re.sub(
+        r':::solution(?:\[(.*?)\])?\r?\n([\s\S]*?)\r?\n:::',
+        repl_solution,
+        text
+    )
 
     # 1. Protect code blocks ```lang ... ``` and inline <svg>...</svg> diagrams
     svg_blocks = []
@@ -423,9 +466,10 @@ def render_notes_markdown(text):
         text, flags=re.MULTILINE
     )
 
-    # 6. General Subheadings
+    # 6. General Subheadings (###, ##, and top-level # -> clean styled headings without raw #)
     text = re.sub(r'^###\s+(.*)$', r'<h3 class="text-sm sm:text-base font-bold text-[#10222c] mt-5 mb-2 flex items-center gap-1.5"><span class="text-amber-600">▸</span> \1</h3>', text, flags=re.MULTILINE)
     text = re.sub(r'^##\s+(.*)$', r'<h2 class="text-base sm:text-lg font-bold text-[#10222c] mt-6 mb-2 border-b border-[#ede6da] pb-1">\1</h2>', text, flags=re.MULTILINE)
+    text = re.sub(r'^#\s+(.*)$', r'<h3 class="text-lg sm:text-xl font-serif font-bold text-[#10222c] mt-1 mb-4 pb-2 border-b-2 border-[#e8a33d]/60">\1</h3>', text, flags=re.MULTILINE)
 
     # 7. Checkpoints: - [x] ...
     text = re.sub(
@@ -462,7 +506,7 @@ def render_notes_markdown(text):
         p_strip = p.strip()
         if not p_strip:
             continue
-        if p_strip.startswith('<div') or p_strip.startswith('<table') or p_strip.startswith('<h') or p_strip.startswith('<!--CODE_BLOCK_') or p_strip.startswith('<!--SVG_BLOCK_') or p_strip.startswith('<blockquote') or p_strip.startswith('<hr'):
+        if p_strip.startswith('<div') or p_strip.startswith('<table') or p_strip.startswith('<h') or p_strip.startswith('<details') or p_strip.startswith('<!--CODE_BLOCK_') or p_strip.startswith('<!--SVG_BLOCK_') or p_strip.startswith('<!--SOLUTION_BLOCK_') or p_strip.startswith('<blockquote') or p_strip.startswith('<hr'):
             processed_p.append(p_strip)
         elif p_strip.startswith('<li'):
             processed_p.append(f'<ul class="my-2.5 space-y-1">{p_strip}</ul>')
@@ -471,11 +515,13 @@ def render_notes_markdown(text):
 
     result = '\n'.join(processed_p)
 
-    # Restore code blocks and SVG diagrams
+    # Restore code blocks, SVG diagrams, and collapsible solution cards
     for i, cb in enumerate(code_blocks):
         result = result.replace(f"<!--CODE_BLOCK_{i}-->", cb)
     for i, sb in enumerate(svg_blocks):
         result = result.replace(f"<!--SVG_BLOCK_{i}-->", sb)
+    for i, solb in enumerate(solution_blocks):
+        result = result.replace(f"<!--SOLUTION_BLOCK_{i}-->", solb)
 
     return result
 
