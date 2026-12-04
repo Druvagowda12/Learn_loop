@@ -240,6 +240,33 @@ def seed_database(app):
 
             db.session.add_all([res_notes, res_video, res_example, res_practice])
 
+            # Seed Medium & Hard tiered study notes alongside Easy notes
+            try:
+                from data.tiered_study_notes import TIERED_STUDY_NOTES
+                tiered = TIERED_STUDY_NOTES.get(name, {})
+                for tier_key, target_lvl in (('medium', 'medium'), ('hard', 'high')):
+                    t_data = tiered.get(tier_key)
+                    if t_data:
+                        db.session.add(Resource(
+                            topic_id=topic_obj.id,
+                            type="notes",
+                            title=t_data['title'],
+                            title_kn=t_data['title_kn'],
+                            title_hi=t_data['title_hi'],
+                            description=t_data['desc'],
+                            description_kn=t_data['desc_kn'],
+                            description_hi=t_data['desc_hi'],
+                            url=None,
+                            content=t_data['content_en'],
+                            content_kn=t_data['content_kn'],
+                            content_hi=t_data['content_hi'],
+                            target_level=target_lvl,
+                            difficulty=tier_key,
+                            needs_review=False
+                        ))
+            except Exception:
+                pass
+
         # ---------------------------------------------------------
         # 4. Create Synthetic Users & Demo Accounts
         # ---------------------------------------------------------

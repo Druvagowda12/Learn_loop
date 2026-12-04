@@ -17,20 +17,36 @@ from models import User, Topic, Question, Attempt, QuizAttempt, Resource
 
 
 def test_public_and_core_endpoints(client):
-    """Verify core public endpoints render cleanly with 200 OK."""
-    # Home landing page
+    """Verify public endpoints render cleanly, while Topics/Repository/Notes/Quiz require login."""
+    # Home landing page (unauthenticated: must hide Topics & Quizzes and Repository navbar links)
     res_home = client.get('/')
     assert res_home.status_code == 200
     assert b"Learnloop" in res_home.data
+    assert b"Mini Project Synopsis" not in res_home.data
+    assert b"Project Team &amp; Guide" not in res_home.data
+    assert b'href="/topics"' not in res_home.data
+    assert b'href="/resources"' not in res_home.data
 
-    # Topics catalog
+    # Unauthenticated direct access to Topics, Repository, Notes, and Quiz must redirect to /login
+    for protected_path in ('/topics', '/resources', '/resource/1', '/quiz/1'):
+        res_unauth = client.get(protected_path, follow_redirects=False)
+        assert res_unauth.status_code == 302
+        assert '/login' in res_unauth.headers.get('Location', '')
+
+    # Authenticate as student1 -> Topics & Repository appear in navbar and return 200 OK
+    client.post('/login', data={'email': 'student1@demo.test', 'password': 'learnloop123'})
+
     res_topics = client.get('/topics')
     assert res_topics.status_code == 200
     assert b"C Programming" in res_topics.data or b"Digital Electronics" in res_topics.data
+    assert b'href="/topics"' in res_topics.data
+    assert b'href="/resources"' in res_topics.data
 
     # Repository / Resources
     res_res = client.get('/resources')
     assert res_res.status_code == 200
+
+    client.get('/logout')
 
     # Favicon route (prevent 404 asset noise)
     res_fav = client.get('/favicon.ico')
@@ -331,11 +347,19 @@ def test_faculty_student_data_management_reset_and_remove(client):
 
 
 def test_trilingual_study_notes_reader(client):
-    """Verify that resource study notes render cleanly across EN, KN, and HI."""
+    """Verify that resource study notes require login and render cleanly across EN, KN, and HI."""
     with app.app_context():
         note = Resource.query.filter_by(type='notes').first()
         assert note is not None
         note_id = note.id
+
+    # Unauthenticated access redirects to login
+    res_unauth = client.get(f'/resource/{note_id}?lang=en', follow_redirects=False)
+    assert res_unauth.status_code == 302
+    assert '/login' in res_unauth.headers.get('Location', '')
+
+    # Authenticate before reading study notes
+    client.post('/login', data={'email': 'student1@demo.test', 'password': 'learnloop123'})
 
     # Test English
     res_en = client.get(f'/resource/{note_id}?lang=en')
@@ -398,6 +422,9 @@ def test_faculty_study_notes_crud(client):
         updated_note = db.session.get(Resource, note_id)
         assert updated_note.title == 'Updated Comprehensive Study Notes'
         assert updated_note.difficulty == 'hard'
+        # Restore difficulty so subsequent tier-count tests stay deterministic
+        updated_note.difficulty = 'easy'
+        db.session.commit()
 
     # 4. Faculty create new note
     res_create_get = client.get('/faculty/notes/create')
@@ -519,6 +546,55 @@ def test_in_app_video_modal_integration(client):
     assert b"data-notes-url=" in res_repo.data
     assert b"data-retry-url=" in res_repo.data
     assert b"Search YouTube Lecture" not in res_repo.data
+
+
+def test_faculty_notes_manager_tiers_badges_and_ai_draft(client):
+    """Verify clean Ready/Empty badges (no char counts), Easy/Medium/Hard tabs, and AI draft generation."""
+    # 1. Verify all 3 difficulty tiers (14 each = 42 total) are seeded without duplicates
+    with app.app_context():
+        easy_count = Resource.query.filter_by(type='notes', difficulty='easy').count()
+        med_count = Resource.query.filter_by(type='notes', difficulty='medium').count()
+        hard_count = Resource.query.filter_by(type='notes', difficulty='hard').count()
+        assert easy_count >= 14
+        assert med_count >= 14
+        assert hard_count >= 14
+
+    # 2. Unauthenticated user blocked from AI draft generator
+    res_unauth = client.post('/faculty/notes/generate-draft', json={'topic_id': 1, 'difficulty': 'medium'})
+    assert res_unauth.status_code == 403
+
+    # 3. Faculty dashboard renders clean Ready/Empty badges without char counts and difficulty filter tabs
+    client.post('/login', data={'email': 'teacher@demo.test', 'password': 'learnloop123'})
+    res_fac = client.get('/faculty')
+    assert res_fac.status_code == 200
+    assert b"chars)" not in res_fac.data
+    assert b"Ready" in res_fac.data
+    assert b"data-diff-tab=\"all\"" in res_fac.data
+    assert b"data-diff-tab=\"easy\"" in res_fac.data
+    assert b"data-diff-tab=\"medium\"" in res_fac.data
+    assert b"data-diff-tab=\"hard\"" in res_fac.data
+
+    # 4. Edit Notes page has Auto-Generate Draft with AI button and endpoint returns trilingual draft
+    with app.app_context():
+        med_note = Resource.query.filter_by(type='notes', difficulty='medium').first()
+        assert med_note is not None
+        med_id = med_note.id
+
+    res_edit = client.get(f'/faculty/notes/edit/{med_id}')
+    assert res_edit.status_code == 200
+    assert b"Auto-Generate Draft with AI" in res_edit.data
+
+    res_draft = client.post('/faculty/notes/generate-draft', json={
+        'topic_id': 1,
+        'difficulty': 'hard',
+        'target_level': 'high'
+    })
+    assert res_draft.status_code == 200
+    data = res_draft.get_json()
+    assert data['success'] is True
+    for field in ('title', 'title_kn', 'title_hi', 'content', 'content_kn', 'content_hi'):
+        assert data['draft'].get(field)
+
 
 
 

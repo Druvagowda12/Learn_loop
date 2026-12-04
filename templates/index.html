@@ -254,16 +254,11 @@
           </form>
 
           <!-- Navigation Links -->
-          <div class="mt-6 pt-5 border-t border-[#ede6da] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#6b7a82]">
+          <div class="mt-6 pt-5 border-t border-[#ede6da] flex items-center justify-between gap-2 text-xs text-[#6b7a82]">
             <div>
               <span data-i18n="new_to_learnloop">{{ _('new_to_learnloop') }}</span> 
               <a href="{{ url_for('register') }}" class="font-bold text-[#1a6b5f] hover:underline ml-1" data-i18n="create_account">
                 {{ _('create_account') }}
-              </a>
-            </div>
-            <div>
-              <a href="{{ url_for('topics') }}" class="font-semibold text-gray-600 hover:text-[#10222c] transition inline-flex items-center gap-1" data-i18n="browse_topics">
-                {{ _('browse_topics') }} →
               </a>
             </div>
           </div>

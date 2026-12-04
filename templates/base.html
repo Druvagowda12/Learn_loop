@@ -75,18 +75,13 @@
 
         <!-- Desktop Navigation Links -->
         <nav class="hidden md:flex items-center space-x-1 lg:space-x-2">
-          {% if not session.get('user_id') %}
-            <a href="{{ url_for('index') }}" class="px-3 py-1.5 text-sm font-medium rounded-lg transition-colors {% if request.endpoint in ['index', 'login'] %}text-[#e8a33d] bg-white/5{% else %}text-gray-300 hover:text-white hover:bg-white/5{% endif %}" data-i18n="sign_in">
-              {{ _('sign_in') }}
-            </a>
-          {% endif %}
-          <a href="{{ url_for('topics') }}" class="px-3 py-1.5 text-sm font-medium rounded-lg transition-colors {% if request.endpoint == 'topics' %}text-[#e8a33d] bg-white/5{% else %}text-gray-300 hover:text-white hover:bg-white/5{% endif %}" data-i18n="nav_topics">
-            {{ _('nav_topics') }}
-          </a>
-          <a href="{{ url_for('resources') }}" class="px-3 py-1.5 text-sm font-medium rounded-lg transition-colors {% if request.endpoint == 'resources' %}text-[#e8a33d] bg-white/5{% else %}text-gray-300 hover:text-white hover:bg-white/5{% endif %}" data-i18n="nav_resources">
-            {{ _('nav_resources') }}
-          </a>
           {% if session.get('user_id') %}
+            <a href="{{ url_for('topics') }}" class="px-3 py-1.5 text-sm font-medium rounded-lg transition-colors {% if request.endpoint == 'topics' %}text-[#e8a33d] bg-white/5{% else %}text-gray-300 hover:text-white hover:bg-white/5{% endif %}" data-i18n="nav_topics">
+              {{ _('nav_topics') }}
+            </a>
+            <a href="{{ url_for('resources') }}" class="px-3 py-1.5 text-sm font-medium rounded-lg transition-colors {% if request.endpoint == 'resources' %}text-[#e8a33d] bg-white/5{% else %}text-gray-300 hover:text-white hover:bg-white/5{% endif %}" data-i18n="nav_resources">
+              {{ _('nav_resources') }}
+            </a>
             {% if session.get('role') in ['teacher', 'faculty'] %}
               <a href="{{ url_for('teacher_dashboard') }}" class="px-3 py-1.5 text-sm font-medium rounded-lg transition-colors {% if request.endpoint == 'teacher_dashboard' %}text-[#e8a33d] bg-white/5{% else %}text-emerald-300 hover:text-white hover:bg-white/5{% endif %}" data-i18n="nav_teacher">
                 {{ _('nav_teacher') }}
@@ -145,30 +140,21 @@
 
       <!-- Mobile Navigation Drawer / Dropdown -->
       <div id="mobile-nav-drawer" class="hidden md:hidden border-t border-white/10 py-3 space-y-1.5 animate-fade-down">
-        {% if not session.get('user_id') %}
-          <a href="{{ url_for('index') }}"
-            class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors {% if request.endpoint in ['index', 'login'] %}text-[#e8a33d] bg-white/10 font-bold{% else %}text-gray-200 hover:text-white hover:bg-white/5{% endif %}"
-            data-i18n="sign_in">
-            <span>{{ _('sign_in') }}</span>
-            <span class="text-xs text-gray-400">→</span>
-          </a>
-        {% endif %}
-
-        <a href="{{ url_for('topics') }}"
-          class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors {% if request.endpoint == 'topics' %}text-[#e8a33d] bg-white/10 font-bold{% else %}text-gray-200 hover:text-white hover:bg-white/5{% endif %}"
-          data-i18n="nav_topics">
-          <span>{{ _('nav_topics') }}</span>
-          <span class="text-xs text-gray-400">⚡</span>
-        </a>
-
-        <a href="{{ url_for('resources') }}"
-          class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors {% if request.endpoint == 'resources' %}text-[#e8a33d] bg-white/10 font-bold{% else %}text-gray-200 hover:text-white hover:bg-white/5{% endif %}"
-          data-i18n="nav_resources">
-          <span>{{ _('nav_resources') }}</span>
-          <span class="text-xs text-gray-400">📚</span>
-        </a>
-
         {% if session.get('user_id') %}
+          <a href="{{ url_for('topics') }}"
+            class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors {% if request.endpoint == 'topics' %}text-[#e8a33d] bg-white/10 font-bold{% else %}text-gray-200 hover:text-white hover:bg-white/5{% endif %}"
+            data-i18n="nav_topics">
+            <span>{{ _('nav_topics') }}</span>
+            <span class="text-xs text-gray-400">⚡</span>
+          </a>
+
+          <a href="{{ url_for('resources') }}"
+            class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors {% if request.endpoint == 'resources' %}text-[#e8a33d] bg-white/10 font-bold{% else %}text-gray-200 hover:text-white hover:bg-white/5{% endif %}"
+            data-i18n="nav_resources">
+            <span>{{ _('nav_resources') }}</span>
+            <span class="text-xs text-gray-400">📚</span>
+          </a>
+
           {% if session.get('role') in ['teacher', 'faculty'] %}
             <a href="{{ url_for('teacher_dashboard') }}"
               class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors {% if request.endpoint == 'teacher_dashboard' %}text-[#e8a33d] bg-white/10 font-bold{% else %}text-amber-300 hover:text-white hover:bg-white/5{% endif %}"
@@ -246,7 +232,7 @@
   {% endwith %}
 
   <!-- Main Content -->
-  <main class="flex-grow animate-fade-up">
+  <main class="flex-grow animate-fade-up pb-8">
     {% block content %}{% endblock %}
   </main>
 
@@ -255,59 +241,6 @@
 
   <!-- Embedded In-App YouTube Video Player Modal -->
   {% include 'partials/video_modal.html' %}
-
-  <!-- Global Footer -->
-  <footer class="bg-[#10222c] text-gray-300 border-t border-[#213947] mt-16 pt-12 pb-8">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="grid grid-cols-1 md:grid-cols-4 gap-8 pb-10 border-b border-gray-800">
-        
-        <div class="md:col-span-2">
-          <div class="flex items-center gap-2 mb-3">
-            <div class="w-8 h-8 rounded-lg bg-[#e8a33d] flex items-center justify-center text-[#10222c] font-bold text-base">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
-              </svg>
-            </div>
-            <span class="font-serif text-xl font-bold text-white">Learnloop</span>
-          </div>
-          <p class="text-xs text-amber-400/90 font-medium tracking-wide uppercase mb-2">AI Adaptive Learning Framework</p>
-          <p class="text-sm text-gray-400 max-w-md leading-relaxed">
-            A personalized, data-driven learning support system designed for engineering students. Built with rule-based adaptation and vetted multilingual student guidance.
-          </p>
-          <div class="mt-4 text-xs text-gray-500">
-            Mini Project Synopsis 2026-27 · ECE Dept, Government Engineering College, Mosalehosahalli (VTU Belagavi).
-          </div>
-        </div>
-
-        <div>
-          <h4 class="text-xs uppercase font-semibold text-emerald-400 tracking-wider mb-3">Core Modules</h4>
-          <ul class="space-y-2 text-sm text-gray-400">
-            <li><a href="{{ url_for('topics') }}" class="hover:text-amber-400 transition-colors">Adaptive Quizzes</a></li>
-            <li><a href="{{ url_for('resources') }}" class="hover:text-amber-400 transition-colors">Resource Repository</a></li>
-            <li><a href="{{ url_for('dashboard') }}" class="hover:text-amber-400 transition-colors">Student Analytics</a></li>
-            <li><a href="{{ url_for('teacher_dashboard') }}" class="hover:text-amber-400 transition-colors">Faculty Oversight</a></li>
-          </ul>
-        </div>
-
-        <div>
-          <h4 class="text-xs uppercase font-semibold text-emerald-400 tracking-wider mb-3">Project Team & Guide</h4>
-          <p class="text-xs text-gray-400 leading-relaxed mb-2">
-            <strong>Team:</strong> Adithya K B, Druva, G M Kavya, Thanusha C P<br>
-            <strong>Guide:</strong> Prof. Shruthi K. N
-          </p>
-          <div class="p-2.5 rounded-lg bg-[#183342] border border-[#234559] text-[11px] text-gray-300">
-            <span class="text-amber-400 font-semibold">Demo Notice:</span> Research prototype. Recommendations are data-driven study aids and do not replace instructor advice.
-          </div>
-        </div>
-
-      </div>
-
-      <div class="pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-gray-500">
-        <p>Learnloop · AI Adaptive Learning Framework</p>
-        <p class="mt-2 sm:mt-0">Government Engineering College, Mosalehosahalli · VTU Belagavi</p>
-      </div>
-    </div>
-  </footer>
 
   <!-- Vanilla JavaScript -->
   <script src="{{ url_for('static', filename='script.js') }}"></script>

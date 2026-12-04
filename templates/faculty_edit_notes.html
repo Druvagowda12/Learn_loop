@@ -53,12 +53,13 @@
             Target Topic <span class="text-red-500">*</span>
           </label>
           {% if is_new %}
-          <select name="topic_id" required class="w-full text-xs sm:text-sm p-2.5 rounded-xl border border-gray-300 bg-white focus:ring-2 focus:ring-[#1a6b5f] focus:outline-none">
+          <select id="editor-topic-id" name="topic_id" required class="w-full text-xs sm:text-sm p-2.5 rounded-xl border border-gray-300 bg-white focus:ring-2 focus:ring-[#1a6b5f] focus:outline-none">
             {% for t in all_topics %}
             <option value="{{ t.id }}">{{ t.subject.name }} → {{ t.name }}</option>
             {% endfor %}
           </select>
           {% else %}
+          <input type="hidden" id="editor-topic-id" value="{{ resource.topic_id }}">
           <div class="p-2.5 bg-white rounded-xl border border-gray-200 text-xs sm:text-sm font-semibold text-[#10222c]">
             {{ resource.topic.subject.name }} → {{ resource.topic.name }}
           </div>
@@ -70,16 +71,35 @@
             Difficulty Tier & Target Level
           </label>
           <div class="grid grid-cols-2 gap-3">
-            <select name="difficulty" class="text-xs sm:text-sm p-2.5 rounded-xl border border-gray-300 bg-white">
+            <select id="editor-difficulty" name="difficulty" class="text-xs sm:text-sm p-2.5 rounded-xl border border-gray-300 bg-white">
               <option value="easy" {% if resource and resource.difficulty == 'easy' %}selected{% endif %}>Easy (Foundation)</option>
-              <option value="medium" {% if resource and resource.difficulty == 'medium' %}selected{% endif %}>Medium (Core)</option>
-              <option value="hard" {% if resource and resource.difficulty == 'hard' %}selected{% endif %}>Hard (Advanced)</option>
+              <option value="medium" {% if resource and resource.difficulty == 'medium' %}selected{% endif %}>Medium (Applied)</option>
+              <option value="hard" {% if resource and resource.difficulty == 'hard' %}selected{% endif %}>Hard (Exam Mastery)</option>
             </select>
-            <select name="target_level" class="text-xs sm:text-sm p-2.5 rounded-xl border border-gray-300 bg-white">
+            <select id="editor-target-level" name="target_level" class="text-xs sm:text-sm p-2.5 rounded-xl border border-gray-300 bg-white">
               <option value="low" {% if resource and resource.target_level == 'low' %}selected{% endif %}>Target: Low Mastery</option>
               <option value="medium" {% if resource and resource.target_level == 'medium' %}selected{% endif %}>Target: Medium Mastery</option>
               <option value="high" {% if resource and resource.target_level == 'high' %}selected{% endif %}>Target: High Mastery</option>
             </select>
+          </div>
+        </div>
+
+        <!-- One-Click AI Trilingual Draft Generator -->
+        <div class="md:col-span-2 pt-3 border-t border-[#e2dacd] flex flex-wrap items-center justify-between gap-3">
+          <p class="text-[11px] text-gray-600">
+            Generate structured 4-section <strong>English, Kannada, and Hindi</strong> study notes matching the selected Topic and Difficulty tier.
+          </p>
+          <div class="flex items-center gap-3">
+            <span id="ai-draft-status" class="text-[11px] font-semibold hidden"></span>
+            <button type="button"
+                    id="auto-generate-draft-btn"
+                    onclick="autoGenerateStudyDraft()"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#10222c] hover:bg-[#1a6b5f] text-[#e8a33d] hover:text-white border border-[#213947] transition shadow-sm active:scale-95 cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+              </svg>
+              <span>Auto-Generate Draft with AI</span>
+            </button>
           </div>
         </div>
       </div>
@@ -242,6 +262,73 @@ function switchEditorTab(lang) {
   if (activePane) activePane.classList.remove('hidden');
   if (activeBtn) {
     activeBtn.className = "editor-tab-btn px-4 py-2.5 border-b-2 font-bold text-xs sm:text-sm border-[#1a6b5f] text-[#1a6b5f] flex items-center gap-1.5 transition";
+  }
+}
+
+async function autoGenerateStudyDraft() {
+  const btn = document.getElementById('auto-generate-draft-btn');
+  const statusEl = document.getElementById('ai-draft-status');
+  const topicEl = document.getElementById('editor-topic-id');
+  const diffEl = document.getElementById('editor-difficulty');
+  const targetEl = document.getElementById('editor-target-level');
+
+  if (!topicEl || !diffEl) return;
+
+  const originalHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.classList.add('opacity-70');
+    btn.innerHTML = '<span>Generating EN / KN / HI Draft...</span>';
+  }
+  if (statusEl) {
+    statusEl.className = 'text-[11px] font-semibold text-[#1a6b5f]';
+    statusEl.textContent = 'Generating draft...';
+    statusEl.classList.remove('hidden');
+  }
+
+  try {
+    const res = await fetch('/faculty/notes/generate-draft', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        topic_id: topicEl.value,
+        difficulty: diffEl.value,
+        target_level: targetEl ? targetEl.value : 'medium'
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success || !data.draft) {
+      throw new Error(data.error || 'Failed to generate draft.');
+    }
+
+    const d = data.draft;
+    const fields = ['title', 'description', 'content', 'title_kn', 'description_kn', 'content_kn', 'title_hi', 'description_hi', 'content_hi'];
+    fields.forEach(name => {
+      const el = document.querySelector(`[name="${name}"]`);
+      if (el && d[name] !== undefined) {
+        el.value = d[name];
+      }
+    });
+
+    if (statusEl) {
+      statusEl.className = 'text-[11px] font-semibold text-emerald-700';
+      statusEl.textContent = data.source === 'groq_ai'
+        ? 'Draft populated via Groq AI (EN / KN / HI)!'
+        : 'Draft populated (EN / KN / HI) — ready to customize & save!';
+      statusEl.classList.remove('hidden');
+    }
+  } catch (err) {
+    if (statusEl) {
+      statusEl.className = 'text-[11px] font-semibold text-red-600';
+      statusEl.textContent = err.message || 'Could not generate draft.';
+      statusEl.classList.remove('hidden');
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.classList.remove('opacity-70');
+      btn.innerHTML = originalHtml;
+    }
   }
 }
 </script>

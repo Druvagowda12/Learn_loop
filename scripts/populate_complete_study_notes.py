@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """
-Populate Complete Trilingual Study Notes into Database
-======================================================
-Synchronizes complete 4-section VTU study notes across all 14 topics:
-- English (content)
-- Kannada (content_kn)
-- Hindi (content_hi)
-Updates both Resource (type='notes') and Lesson records.
+Populate Complete Trilingual Study Notes into Database (Easy, Medium, Hard)
+===========================================================================
+Safely synchronizes complete 4-section VTU study notes across all 14 topics:
+- Easy   (Foundational Concepts, target_level='low')
+- Medium (Applied Problem Solving, target_level='medium')
+- Hard   (Advanced & Exam Mastery, target_level='high')
+
+Each difficulty tier includes English (content), Kannada (content_kn), and Hindi (content_hi).
+Idempotent: updates existing records by (topic_id, type='notes', difficulty) without creating duplicates.
 """
 
 import os
@@ -16,74 +18,94 @@ import sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from app import app, db
-from models import Topic, Resource, Lesson, Module
+from models import Topic, Resource, Lesson
 from data.complete_study_notes import COMPLETE_STUDY_NOTES
+from data.tiered_study_notes import TIERED_STUDY_NOTES
+
+
+def _upsert_note_resource(topic, difficulty: str, target_level: str, payload: dict) -> str:
+    """Finds an existing study note for (topic, difficulty) or creates one without duplicating."""
+    res = Resource.query.filter_by(topic_id=topic.id, type='notes', difficulty=difficulty).first()
+
+    # Backfill legacy Easy notes if a single notes row exists without matching difficulty
+    if not res and difficulty == 'easy':
+        existing_any = Resource.query.filter_by(topic_id=topic.id, type='notes').order_by(Resource.id.asc()).first()
+        if existing_any and existing_any.difficulty not in ('medium', 'hard'):
+            res = existing_any
+
+    action = "updated"
+    if not res:
+        res = Resource(
+            topic_id=topic.id,
+            type='notes',
+            difficulty=difficulty,
+            target_level=target_level,
+            needs_review=False
+        )
+        db.session.add(res)
+        action = "created"
+
+    res.difficulty = difficulty
+    res.target_level = target_level
+    res.title = payload['title']
+    res.title_kn = payload['title_kn']
+    res.title_hi = payload['title_hi']
+    res.description = payload['desc']
+    res.description_kn = payload['desc_kn']
+    res.description_hi = payload['desc_hi']
+    res.content = payload['content_en']
+    res.content_kn = payload['content_kn']
+    res.content_hi = payload['content_hi']
+    return action
 
 
 def populate_study_notes():
     with app.app_context():
-        print("Starting synchronization of Complete Trilingual Study Notes...")
-        topics = Topic.query.all()
+        print("Starting synchronization of Trilingual Study Notes (Easy, Medium, Hard)...")
+        topics = Topic.query.order_by(Topic.id.asc()).all()
         topic_map = {t.name: t for t in topics}
 
-        updated_resources = 0
-        created_resources = 0
+        counts = {
+            'easy': {'created': 0, 'updated': 0},
+            'medium': {'created': 0, 'updated': 0},
+            'hard': {'created': 0, 'updated': 0},
+        }
         updated_lessons = 0
 
-        for topic_name, notes_data in COMPLETE_STUDY_NOTES.items():
+        for topic_name, easy_data in COMPLETE_STUDY_NOTES.items():
             topic = topic_map.get(topic_name)
             if not topic:
                 print(f"[WARN] Topic '{topic_name}' not found in database! Skipping.")
                 continue
 
-            # 1. Update or create Resource of type 'notes'
-            res = Resource.query.filter_by(topic_id=topic.id, type='notes').first()
-            if not res:
-                res = Resource(
-                    topic_id=topic.id,
-                    type='notes',
-                    target_level='low',
-                    difficulty='easy',
-                    needs_review=False
-                )
-                db.session.add(res)
-                created_resources += 1
-            else:
-                updated_resources += 1
+            # 1. Easy (Foundational Concepts)
+            act_easy = _upsert_note_resource(topic, 'easy', 'low', easy_data)
+            counts['easy'][act_easy] += 1
 
-            res.title = notes_data['title']
-            res.title_kn = notes_data['title_kn']
-            res.title_hi = notes_data['title_hi']
-            res.description = notes_data['desc']
-            res.description_kn = notes_data['desc_kn']
-            res.description_hi = notes_data['desc_hi']
-            res.content = notes_data['content_en']
-            res.content_kn = notes_data['content_kn']
-            res.content_hi = notes_data['content_hi']
+            # 2. Medium (Applied Problem Solving) & 3. Hard (Advanced & Exam Mastery)
+            tiered_data = TIERED_STUDY_NOTES.get(topic_name, {})
+            if 'medium' in tiered_data:
+                act_med = _upsert_note_resource(topic, 'medium', 'medium', tiered_data['medium'])
+                counts['medium'][act_med] += 1
+            if 'hard' in tiered_data:
+                act_hard = _upsert_note_resource(topic, 'hard', 'high', tiered_data['hard'])
+                counts['hard'][act_hard] += 1
 
-            # 2. Also synchronize corresponding Lesson records if modules exist
+            # 4. Synchronize Lesson records if modules exist
             lessons = Lesson.query.filter(Lesson.title.ilike(f"%{topic_name}%")).all()
             for lesson in lessons:
-                lesson.notes_en = notes_data['content_en']
-                lesson.notes_kn = notes_data['content_kn']
-                lesson.notes_hi = notes_data['content_hi']
+                lesson.notes_en = easy_data['content_en']
+                lesson.notes_kn = easy_data['content_kn']
+                lesson.notes_hi = easy_data['content_hi']
                 updated_lessons += 1
 
         db.session.commit()
-        print(f"\n[SUCCESS] Resources synchronized: {updated_resources} updated, {created_resources} created.")
+        for tier in ('easy', 'medium', 'hard'):
+            print(f"[SUCCESS] {tier.capitalize():<6} notes: {counts[tier]['created']} created, {counts[tier]['updated']} updated.")
         print(f"[SUCCESS] Lessons synchronized: {updated_lessons} updated.")
 
-        # Verification check
-        print("\nVerifying database notes lengths across all 14 topics:")
-        print(f"{'ID':<4} | {'Topic Name':<35} | {'EN Chars':<10} | {'KN Chars':<10} | {'HI Chars':<10}")
-        print("-" * 75)
-        for t in topics:
-            r = Resource.query.filter_by(topic_id=t.id, type='notes').first()
-            if r:
-                en_len = len(r.content or '')
-                kn_len = len(r.content_kn or '')
-                hi_len = len(r.content_hi or '')
-                print(f"{r.id:<4} | {t.name:<35} | {en_len:<10} | {kn_len:<10} | {hi_len:<10}")
+        total_notes = Resource.query.filter_by(type='notes').count()
+        print(f"\nTotal study notes in database: {total_notes} (across {len(topics)} topics)")
 
 
 if __name__ == '__main__':

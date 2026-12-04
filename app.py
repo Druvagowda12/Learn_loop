@@ -700,6 +700,7 @@ def logout():
 # Topic Browser & Course Explorer
 # -----------------------------------------------------------------------------
 @app.route('/topics')
+@login_required
 def topics():
     subjects = Subject.query.all()
     user_id = session.get('user_id')
@@ -947,13 +948,25 @@ def _build_quiz_result_context(topic, user_id: int, score_pct: float, detailed_a
         missed_subtopics=weak_topics_list
     )
 
+    mastery_to_diff = {'Low': 'easy', 'Medium': 'medium', 'High': 'hard'}
+    preferred_note_diff = mastery_to_diff.get(mastery_calc['mastery_level'], 'easy')
+
     recommended_resources = []
     for res_type in rec['recommended_sequence']:
-        r = Resource.query.filter_by(topic_id=topic.id, type=res_type).first()
+        if res_type == 'notes':
+            r = (
+                Resource.query.filter_by(topic_id=topic.id, type='notes', difficulty=preferred_note_diff).first()
+                or Resource.query.filter_by(topic_id=topic.id, type='notes').order_by(Resource.id.asc()).first()
+            )
+        else:
+            r = Resource.query.filter_by(topic_id=topic.id, type=res_type).first()
         if r and r not in recommended_resources:
             recommended_resources.append(r)
 
-    notes_resource = Resource.query.filter_by(topic_id=topic.id, type='notes').first()
+    notes_resource = (
+        Resource.query.filter_by(topic_id=topic.id, type='notes', difficulty=preferred_note_diff).first()
+        or Resource.query.filter_by(topic_id=topic.id, type='notes').order_by(Resource.id.asc()).first()
+    )
 
     result_payload = {
         'topic_id': topic.id,
@@ -1155,6 +1168,7 @@ def submit_quiz(topic_id):
 # Resource Repository
 # -----------------------------------------------------------------------------
 @app.route('/resources')
+@login_required
 def resources():
     subjects = Subject.query.all()
     sub_id = request.args.get('subject_id', type=int)
@@ -1195,6 +1209,7 @@ def resources():
 
 
 @app.route('/resource/<int:resource_id>')
+@login_required
 def view_resource(resource_id):
     resource = db.session.get(Resource, resource_id)
     if not resource:
@@ -1404,14 +1419,26 @@ def teacher_dashboard():
             'subject_summary': subject_summary
         })
 
-    # 3. All Notes for Curriculum Management
-    all_notes = Resource.query.filter_by(type='notes').order_by(Resource.topic_id).all()
+    # 3. All Notes for Curriculum Management (sorted by topic, then Easy -> Medium -> Hard)
+    diff_rank = {'easy': 0, 'medium': 1, 'hard': 2}
+    all_notes_raw = Resource.query.filter_by(type='notes').order_by(Resource.topic_id.asc(), Resource.id.asc()).all()
+    all_notes = sorted(
+        all_notes_raw,
+        key=lambda n: (n.topic_id or 0, diff_rank.get((n.difficulty or '').lower(), 3), n.id)
+    )
+    note_counts = {
+        'all': len(all_notes),
+        'easy': sum(1 for n in all_notes if (n.difficulty or '').lower() == 'easy'),
+        'medium': sum(1 for n in all_notes if (n.difficulty or '').lower() == 'medium'),
+        'hard': sum(1 for n in all_notes if (n.difficulty or '').lower() == 'hard'),
+    }
 
     return render_template(
         'teacher.html',
         topic_stats=topic_stats,
         student_summaries=student_summaries,
-        all_notes=all_notes
+        all_notes=all_notes,
+        note_counts=note_counts
     )
 
 
@@ -1577,6 +1604,79 @@ def faculty_create_notes():
             flash(f"Failed to create study notes: {str(e)}", "error")
 
     return render_template('faculty_edit_notes.html', resource=None, is_new=True, all_topics=all_topics)
+
+
+@app.route('/faculty/notes/generate-draft', methods=['POST'])
+@faculty_required
+def faculty_generate_notes_draft():
+    """Generates a structured 4-section trilingual study notes draft (EN/KN/HI) via Groq AI with curriculum fallback."""
+    data = request.get_json(silent=True) or {}
+    topic_id = data.get('topic_id')
+    difficulty = (data.get('difficulty') or 'medium').strip().lower()
+    if difficulty not in ('easy', 'medium', 'hard'):
+        difficulty = 'medium'
+
+    try:
+        topic_id_int = int(topic_id)
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'Invalid topic_id provided.'}), 400
+
+    topic = db.session.get(Topic, topic_id_int)
+    if not topic:
+        return jsonify({'success': False, 'error': 'Topic not found.'}), 404
+
+    subject_name = topic.subject.name if topic.subject else 'Engineering'
+    from data.tiered_study_notes import generate_fallback_draft
+    fallback_draft = generate_fallback_draft(topic.name, subject_name, difficulty)
+
+    # Attempt live Groq generation if API key is active outside test mode
+    from chatbot import get_configured_api_key, get_groq_model, GROQ_BASE_URL
+    api_key = get_configured_api_key()
+    if api_key and not app.config.get('TESTING') and os.environ.get('TESTING') != '1':
+        tier_desc = {
+            'easy': 'Easy (Foundational Concepts)',
+            'medium': 'Medium (Applied Problem Solving)',
+            'hard': 'Hard (Advanced & Exam Mastery)'
+        }[difficulty]
+        prompt = (
+            f"Generate VTU engineering study notes for topic '{topic.name}' ({subject_name}) at '{tier_desc}' difficulty.\n"
+            f"Return ONLY valid JSON with exact keys: title, title_kn, title_hi, description, description_kn, description_hi, content, content_kn, content_hi.\n"
+            f"Each content field must use Markdown with 4 clear sections: "
+            f"1. Concept Explanation, 2. Key Rules & Formulas (use $$...$$ for formulas), 3. Annotated Example (code or numerical), 4. Quiz & Exam Quick-Check Points.\n"
+            f"Keep all 3 languages (English, Kannada, Hindi) complete and accurate."
+        )
+        try:
+            req_payload = {
+                "model": get_groq_model(),
+                "messages": [
+                    {"role": "system", "content": "You are a Senior VTU Engineering Educator. Output strict JSON only."},
+                    {"role": "user", "content": prompt}
+                ],
+                "temperature": 0.35,
+                "max_tokens": 2200,
+                "response_format": {"type": "json_object"}
+            }
+            req = urllib.request.Request(
+                f"{GROQ_BASE_URL}/chat/completions",
+                data=json.dumps(req_payload).encode('utf-8'),
+                headers={
+                    'Content-Type': 'application/json',
+                    'Authorization': f'Bearer {api_key}',
+                    'User-Agent': 'Learnloop/1.0'
+                },
+                method='POST'
+            )
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                res_json = json.loads(resp.read().decode('utf-8'))
+                raw_text = res_json.get('choices', [{}])[0].get('message', {}).get('content', '')
+                parsed = json.loads(raw_text)
+                if isinstance(parsed, dict) and parsed.get('content'):
+                    merged = {k: (parsed.get(k) or fallback_draft[k]) for k in fallback_draft}
+                    return jsonify({'success': True, 'source': 'groq_ai', 'draft': merged})
+        except Exception as exc:
+            print(f"[Faculty AI Draft Notice] Falling back to curriculum template: {exc}", flush=True)
+
+    return jsonify({'success': True, 'source': 'curriculum_template', 'draft': fallback_draft})
 
 
 @app.route('/favicon.ico')

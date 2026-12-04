@@ -262,6 +262,39 @@
       </a>
     </div>
 
+    <!-- Difficulty Filter Tabs -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="inline-flex flex-wrap items-center gap-1.5 bg-[#ede6da] p-1 rounded-xl border border-[#d8cebe] text-xs" role="tablist" aria-label="Filter notes by difficulty">
+        <button type="button"
+                onclick="filterNotesByDifficulty('all')"
+                data-diff-tab="all"
+                class="notes-diff-tab px-3.5 py-1.5 rounded-lg font-bold transition-all bg-[#10222c] text-white shadow-sm cursor-pointer">
+          All ({{ note_counts.all if note_counts is defined else all_notes|length }})
+        </button>
+        <button type="button"
+                onclick="filterNotesByDifficulty('easy')"
+                data-diff-tab="easy"
+                class="notes-diff-tab px-3.5 py-1.5 rounded-lg font-semibold transition-all text-gray-700 hover:text-[#10222c] hover:bg-white/60 cursor-pointer">
+          Easy ({{ note_counts.easy if note_counts is defined else 0 }})
+        </button>
+        <button type="button"
+                onclick="filterNotesByDifficulty('medium')"
+                data-diff-tab="medium"
+                class="notes-diff-tab px-3.5 py-1.5 rounded-lg font-semibold transition-all text-gray-700 hover:text-[#10222c] hover:bg-white/60 cursor-pointer">
+          Medium ({{ note_counts.medium if note_counts is defined else 0 }})
+        </button>
+        <button type="button"
+                onclick="filterNotesByDifficulty('hard')"
+                data-diff-tab="hard"
+                class="notes-diff-tab px-3.5 py-1.5 rounded-lg font-semibold transition-all text-gray-700 hover:text-[#10222c] hover:bg-white/60 cursor-pointer">
+          Hard ({{ note_counts.hard if note_counts is defined else 0 }})
+        </button>
+      </div>
+      <span class="text-[11px] text-gray-500">
+        Showing <strong id="visible-notes-count" class="text-[#10222c]">{{ all_notes|length }}</strong> study note(s)
+      </span>
+    </div>
+
     <div class="card-learnloop overflow-hidden border-[#e2dacd]">
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse">
@@ -275,9 +308,9 @@
               <th class="p-3.5 pr-5 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-[#ede6da] text-xs">
+          <tbody class="divide-y divide-[#ede6da] text-xs" id="faculty-notes-tbody">
             {% for note in all_notes %}
-            <tr class="hover:bg-[#fcfaf6] transition">
+            <tr class="faculty-note-row hover:bg-[#fcfaf6] transition" data-difficulty="{{ (note.difficulty or 'easy')|lower }}">
               <td class="p-3.5 pl-5">
                 <span class="text-[10px] uppercase font-bold text-[#1a6b5f] block">
                   {{ note.topic.subject.name if note.topic and note.topic.subject else 'General' }}
@@ -287,41 +320,50 @@
                 </span>
               </td>
               <td class="p-3.5">
-                <span class="capitalize px-2 py-0.5 rounded text-[10px] font-bold
-                  {% if note.difficulty == 'hard' %}bg-red-50 text-red-700 border border-red-200
-                  {% elif note.difficulty == 'medium' %}bg-amber-50 text-amber-700 border border-amber-200
+                <span class="capitalize px-2.5 py-0.5 rounded-full text-[10px] font-bold
+                  {% if note.difficulty == 'hard' %}bg-rose-50 text-rose-700 border border-rose-200
+                  {% elif note.difficulty == 'medium' %}bg-amber-50 text-amber-800 border border-amber-300
                   {% else %}bg-emerald-50 text-emerald-700 border border-emerald-200{% endif %}">
                   {{ note.difficulty }}
                 </span>
               </td>
               <td class="p-3.5">
-                {% if note.content and note.content|length > 100 %}
-                <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                {% if note.content and note.content|trim|length > 0 %}
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                   <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                  Ready ({{ note.content|length }} chars)
+                  Ready
                 </span>
                 {% else %}
-                <span class="text-[11px] text-gray-400 italic">Empty</span>
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                  Empty
+                </span>
                 {% endif %}
               </td>
               <td class="p-3.5">
-                {% if note.content_kn and note.content_kn|length > 50 %}
-                <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                {% if note.content_kn and note.content_kn|trim|length > 0 %}
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                   <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                  Ready ({{ note.content_kn|length }} chars)
+                  Ready
                 </span>
                 {% else %}
-                <span class="text-[11px] text-gray-400 italic">Empty</span>
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                  Empty
+                </span>
                 {% endif %}
               </td>
               <td class="p-3.5">
-                {% if note.content_hi and note.content_hi|length > 50 %}
-                <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                {% if note.content_hi and note.content_hi|trim|length > 0 %}
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                   <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                  Ready ({{ note.content_hi|length }} chars)
+                  Ready
                 </span>
                 {% else %}
-                <span class="text-[11px] text-gray-400 italic">Empty</span>
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                  Empty
+                </span>
                 {% endif %}
               </td>
               <td class="p-3.5 pr-5 text-right">
@@ -352,4 +394,30 @@
   </section>
 
 </div>
+
+<script>
+function filterNotesByDifficulty(level) {
+  const rows = document.querySelectorAll('.faculty-note-row');
+  let visibleCount = 0;
+
+  rows.forEach(row => {
+    const rowDiff = (row.dataset.difficulty || 'easy').toLowerCase();
+    const show = (level === 'all' || rowDiff === level);
+    row.classList.toggle('hidden', !show);
+    if (show) visibleCount += 1;
+  });
+
+  const countEl = document.getElementById('visible-notes-count');
+  if (countEl) countEl.textContent = visibleCount;
+
+  document.querySelectorAll('.notes-diff-tab').forEach(btn => {
+    const isActive = btn.dataset.diffTab === level;
+    if (isActive) {
+      btn.className = "notes-diff-tab px-3.5 py-1.5 rounded-lg font-bold transition-all bg-[#10222c] text-white shadow-sm cursor-pointer";
+    } else {
+      btn.className = "notes-diff-tab px-3.5 py-1.5 rounded-lg font-semibold transition-all text-gray-700 hover:text-[#10222c] hover:bg-white/60 cursor-pointer";
+    }
+  });
+}
+</script>
 {% endblock %}
