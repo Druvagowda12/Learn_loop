@@ -888,6 +888,148 @@ def api_quiz_questions(topic_id):
     })
 
 
+def _format_question_review_item(question, chosen_letter: str, is_correct: bool, user_lang: str) -> dict:
+    """Builds a localized 4-option review entry for quiz results."""
+    is_kn = (user_lang == 'kn')
+    is_hi = (user_lang == 'hi')
+
+    if is_kn:
+        q_text = question.text_kn if question.text_kn else question.text
+        q_expl = question.explanation_kn if question.explanation_kn else question.explanation
+        opts = {
+            'A': question.option_a_kn if question.option_a_kn else question.option_a,
+            'B': question.option_b_kn if question.option_b_kn else question.option_b,
+            'C': question.option_c_kn if question.option_c_kn else question.option_c,
+            'D': question.option_d_kn if question.option_d_kn else question.option_d
+        }
+    elif is_hi:
+        q_text = question.text_hi if question.text_hi else question.text
+        q_expl = question.explanation_hi if question.explanation_hi else question.explanation
+        opts = {
+            'A': question.option_a_hi if question.option_a_hi else question.option_a,
+            'B': question.option_b_hi if question.option_b_hi else question.option_b,
+            'C': question.option_c_hi if question.option_c_hi else question.option_c,
+            'D': question.option_d_hi if question.option_d_hi else question.option_d
+        }
+    else:
+        q_text = question.text
+        q_expl = question.explanation
+        opts = {
+            'A': question.option_a,
+            'B': question.option_b,
+            'C': question.option_c,
+            'D': question.option_d
+        }
+
+    return {
+        'question_id': question.id,
+        'subtopic': question.subtopic,
+        'text': q_text,
+        'chosen_option': chosen_letter,
+        'correct_option': question.correct_option,
+        'is_correct': is_correct,
+        'explanation': q_expl,
+        'options': opts
+    }
+
+
+def _build_quiz_result_context(topic, user_id: int, score_pct: float, detailed_answers: list, missed_subtopics: set, user_lang: str) -> dict:
+    """Computes mastery, recommendations, and serializable payload for the quiz results view."""
+    past_attempts = Attempt.query.filter_by(user_id=user_id, topic_id=topic.id)\
+                                 .order_by(Attempt.taken_at.asc()).all()
+    mastery_calc = topic_mastery(past_attempts)
+
+    weak_topics_list = sorted(missed_subtopics)
+    rec = recommend(
+        topic_name=topic.name,
+        mastery_level=mastery_calc['mastery_level'],
+        score_pct=score_pct,
+        missed_subtopics=weak_topics_list
+    )
+
+    recommended_resources = []
+    for res_type in rec['recommended_sequence']:
+        r = Resource.query.filter_by(topic_id=topic.id, type=res_type).first()
+        if r and r not in recommended_resources:
+            recommended_resources.append(r)
+
+    notes_resource = Resource.query.filter_by(topic_id=topic.id, type='notes').first()
+
+    result_payload = {
+        'topic_id': topic.id,
+        'topic_name': topic.name,
+        'subject_name': topic.subject.name if topic.subject else 'Engineering',
+        'score_pct': score_pct,
+        'mastery_calc': mastery_calc,
+        'weak_topics': weak_topics_list,
+        'recommendation': rec,
+        'detailed_answers': detailed_answers,
+        'recommended_resources': [
+            {
+                'id': r.id,
+                'type': r.type,
+                'title': r.get_title(user_lang),
+                'description': r.get_description(user_lang),
+                'url': r.get_url(user_lang),
+                'needs_review': bool(r.needs_review)
+            }
+            for r in recommended_resources
+        ]
+    }
+
+    return {
+        'topic': topic,
+        'score_pct': score_pct,
+        'mastery_calc': mastery_calc,
+        'recommendation': rec,
+        'recommended_resources': recommended_resources,
+        'notes_resource_id': notes_resource.id if notes_resource else None,
+        'detailed_answers': detailed_answers,
+        'result_payload': result_payload
+    }
+
+
+@app.route('/quiz/<int:topic_id>/results')
+@login_required
+def quiz_results(topic_id):
+    """Restores the student's most recent quiz results and recommendations for a topic."""
+    topic = db.session.get(Topic, topic_id)
+    if not topic:
+        abort(404)
+
+    user_id = session['user_id']
+    user_lang = get_current_lang()
+
+    latest_attempt = Attempt.query.filter_by(user_id=user_id, topic_id=topic_id)\
+                                  .order_by(Attempt.taken_at.desc(), Attempt.id.desc()).first()
+    if not latest_attempt:
+        return redirect(url_for('take_quiz', topic_id=topic_id))
+
+    attempt_answers = AttemptAnswer.query.filter_by(attempt_id=latest_attempt.id)\
+                                         .order_by(AttemptAnswer.id.asc()).all()
+    detailed_answers = []
+    missed_subtopics = set()
+    for aa in attempt_answers:
+        q = db.session.get(Question, aa.question_id)
+        if not q:
+            continue
+        if not aa.is_correct and q.subtopic:
+            missed_subtopics.add(q.subtopic)
+        detailed_answers.append(
+            _format_question_review_item(q, aa.chosen_option, aa.is_correct, user_lang)
+        )
+
+    ctx = _build_quiz_result_context(
+        topic=topic,
+        user_id=user_id,
+        score_pct=latest_attempt.score_pct,
+        detailed_answers=detailed_answers,
+        missed_subtopics=missed_subtopics,
+        user_lang=user_lang
+    )
+    return render_template('quiz.html', is_result=True, **ctx)
+
+
 @app.route('/quiz/<int:topic_id>/submit', methods=['GET', 'POST'])
 @login_required
 def submit_quiz(topic_id):
@@ -930,46 +1072,9 @@ def submit_quiz(topic_id):
                 if not is_correct and question.subtopic:
                     missed_subtopics.add(question.subtopic)
 
-                is_kn = (user_lang == 'kn')
-                is_hi = (user_lang == 'hi')
-
-                if is_kn:
-                    q_text = question.text_kn if question.text_kn else question.text
-                    q_expl = question.explanation_kn if question.explanation_kn else question.explanation
-                    opts = {
-                        'A': question.option_a_kn if question.option_a_kn else question.option_a,
-                        'B': question.option_b_kn if question.option_b_kn else question.option_b,
-                        'C': question.option_c_kn if question.option_c_kn else question.option_c,
-                        'D': question.option_d_kn if question.option_d_kn else question.option_d
-                    }
-                elif is_hi:
-                    q_text = question.text_hi if question.text_hi else question.text
-                    q_expl = question.explanation_hi if question.explanation_hi else question.explanation
-                    opts = {
-                        'A': question.option_a_hi if question.option_a_hi else question.option_a,
-                        'B': question.option_b_hi if question.option_b_hi else question.option_b,
-                        'C': question.option_c_hi if question.option_c_hi else question.option_c,
-                        'D': question.option_d_hi if question.option_d_hi else question.option_d
-                    }
-                else:
-                    q_text = question.text
-                    q_expl = question.explanation
-                    opts = {
-                        'A': question.option_a,
-                        'B': question.option_b,
-                        'C': question.option_c,
-                        'D': question.option_d
-                    }
-
-                detailed_answers.append({
-                    'question_id': question.id,
-                    'text': q_text,
-                    'chosen_option': chosen_letter,
-                    'correct_option': question.correct_option,
-                    'is_correct': is_correct,
-                    'explanation': q_expl,
-                    'options': opts
-                })
+                detailed_answers.append(
+                    _format_question_review_item(question, chosen_letter, is_correct, user_lang)
+                )
 
     score_pct = compute_attempt_score(results)
 
@@ -1032,32 +1137,18 @@ def submit_quiz(topic_id):
 
     db.session.commit()
 
-    # 5. Generate Adaptive Recommendations
-    rec = recommend(
-        topic_name=topic.name,
-        mastery_level=mastery_calc['mastery_level'],
+    # 5-6. Build recommendations and serializable result payload
+    ctx = _build_quiz_result_context(
+        topic=topic,
+        user_id=user_id,
         score_pct=score_pct,
-        missed_subtopics=list(missed_subtopics)
+        detailed_answers=detailed_answers,
+        missed_subtopics=missed_subtopics,
+        user_lang=user_lang
     )
-
-    # 6. Retrieve relevant resources for this topic
-    recommended_resources = []
-    for res_type in rec['recommended_sequence']:
-        r = Resource.query.filter_by(topic_id=topic_id, type=res_type).first()
-        if r and r not in recommended_resources:
-            recommended_resources.append(r)
 
     # Render result view inside quiz.html
-    return render_template(
-        'quiz.html',
-        topic=topic,
-        is_result=True,
-        score_pct=score_pct,
-        mastery_calc=mastery_calc,
-        recommendation=rec,
-        recommended_resources=recommended_resources,
-        detailed_answers=detailed_answers
-    )
+    return render_template('quiz.html', is_result=True, **ctx)
 
 
 # -----------------------------------------------------------------------------
@@ -1085,6 +1176,12 @@ def resources():
 
     all_resources = query.all()
 
+    # Map topic_id -> primary study notes resource ID for video modal quick-action links
+    topic_notes_map = {
+        r.topic_id: r.id
+        for r in Resource.query.filter_by(type='notes').all()
+    }
+
     return render_template(
         'resources.html',
         resources=all_resources,
@@ -1092,7 +1189,8 @@ def resources():
         selected_sub=sub_id,
         selected_topic=top_id,
         selected_type=res_type,
-        search_q=search_q
+        search_q=search_q,
+        topic_notes_map=topic_notes_map
     )
 
 
@@ -1101,6 +1199,41 @@ def view_resource(resource_id):
     resource = db.session.get(Resource, resource_id)
     if not resource:
         abort(404)
+
+    user_lang = get_current_lang()
+    nav_source = request.args.get('source', '').strip()
+    source_topic_id = request.args.get('topic_id', type=int) or resource.topic_id
+    from_quiz_results = (nav_source == 'quiz-results')
+
+    recommended_video_url = None
+    recommended_video_title = None
+    next_recommended_resource = None
+
+    if from_quiz_results:
+        if resource.type != 'video':
+            video_res = Resource.query.filter(
+                Resource.topic_id == source_topic_id,
+                Resource.type == 'video',
+                Resource.id != resource.id
+            ).first()
+            if video_res:
+                v_url = video_res.get_url(user_lang)
+                if v_url:
+                    recommended_video_url = v_url
+                    recommended_video_title = video_res.get_title(user_lang)
+
+        next_recommended_resource = (
+            Resource.query.filter(
+                Resource.topic_id == source_topic_id,
+                Resource.type == 'practice',
+                Resource.id != resource.id
+            ).first()
+            or Resource.query.filter(
+                Resource.topic_id == source_topic_id,
+                Resource.type == 'example',
+                Resource.id != resource.id
+            ).first()
+        )
 
     # Record resource view only if student is logged in (faculty inspects read-only)
     if 'user_id' in session and session.get('role') == 'student':
@@ -1115,7 +1248,15 @@ def view_resource(resource_id):
             prog.last_updated = utc_now()
         db.session.commit()
 
-    return render_template('resource_detail.html', resource=resource)
+    return render_template(
+        'resource_detail.html',
+        resource=resource,
+        from_quiz_results=from_quiz_results,
+        source_topic_id=source_topic_id,
+        recommended_video_url=recommended_video_url,
+        recommended_video_title=recommended_video_title,
+        next_recommended_resource=next_recommended_resource
+    )
 
 
 # -----------------------------------------------------------------------------

@@ -125,19 +125,23 @@ Adaptive Quiz · {{ topic.name|localize }}
           </div>
 
           <div>
-            {% if res.type == 'video' or res.get_url(user_lang) %}
-            <a href="{{ res.get_url(user_lang) }}" target="_blank" rel="noopener noreferrer"
-              class="btn-teal text-xs w-full text-center flex items-center justify-center gap-1.5">
-              <span>{% if user_lang == 'kn' %}ವೀಡಿಯೋ ಉಪನ್ಯಾಸ ವೀಕ್ಷಿಸಿ{% else %}Open Video Stream{% endif %}</span>
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                  d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+            {% if res.type == 'video' or (res.type != 'notes' and res.get_url(user_lang)) %}
+            <button type="button"
+              data-video-title="{{ res.get_title(user_lang) }}"
+              data-video-url="{{ res.get_url(user_lang) }}"
+              {% if notes_resource_id %}data-notes-url="{{ url_for('view_resource', resource_id=notes_resource_id, source='quiz-results', topic_id=topic.id) }}"{% endif %}
+              data-retry-url="{{ url_for('take_quiz', topic_id=topic.id) }}"
+              onclick="openVideoModal(this.dataset.videoTitle, this.dataset.videoUrl, { notesUrl: this.dataset.notesUrl, retryQuizUrl: this.dataset.retryUrl })"
+              class="btn-teal text-xs w-full text-center flex items-center justify-center gap-1.5 cursor-pointer">
+              <span>{% if user_lang == 'kn' %}ವೀಡಿಯೋ ಉಪನ್ಯಾಸ ವೀಕ್ಷಿಸಿ{% elif user_lang == 'hi' %}वीडियो व्याख्यान देखें{% else %}Open Video Stream{% endif %}</span>
+              <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
               </svg>
-            </a>
+            </button>
             {% else %}
-            <a href="{{ url_for('view_resource', resource_id=res.id) }}"
+            <a href="{{ url_for('view_resource', resource_id=res.id, source='quiz-results', topic_id=topic.id) }}"
               class="btn-secondary text-xs w-full text-center">
-              {% if user_lang == 'kn' %}ಟಿಪ್ಪಣಿಗಳನ್ನು ಓದಿ{% else %}Read Notes in App{% endif %}
+              {% if user_lang == 'kn' %}ಟಿಪ್ಪಣಿಗಳನ್ನು ಓದಿ{% elif user_lang == 'hi' %}नोट्स पढ़ें{% else %}Read Notes in App{% endif %}
             </a>
             {% endif %}
           </div>
@@ -430,7 +434,31 @@ Adaptive Quiz · {{ topic.name|localize }}
 {% endblock %}
 
 {% block extra_scripts %}
+{% if is_result and result_payload is defined %}
+<div id="quiz-result-data" data-result="{{ result_payload | tojson | forceescape }}" class="hidden"></div>
+{% endif %}
 <script>
+  (function persistQuizResults() {
+    try {
+      const dataEl = document.getElementById('quiz-result-data');
+      if (!dataEl) return;
+      const resultData = JSON.parse(dataEl.getAttribute('data-result') || '{}');
+      if (resultData && resultData.topic_id) {
+        sessionStorage.setItem(`learnloop_quiz_result_${resultData.topic_id}`, JSON.stringify(resultData));
+        sessionStorage.setItem('learnloop_last_quiz_result', JSON.stringify(resultData));
+        if (window.history && window.history.replaceState && window.location.pathname.endsWith('/submit')) {
+          window.history.replaceState(
+            { quizResultTopicId: resultData.topic_id },
+            '',
+            `/quiz/${resultData.topic_id}/results`
+          );
+        }
+      }
+    } catch (e) {
+      console.warn('Could not persist quiz result to sessionStorage:', e);
+    }
+  })();
+
   let currentQ = 0;
   let totalQuestions = 0;
   let currentLang = '{{ user_lang or "en" }}';

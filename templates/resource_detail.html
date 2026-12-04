@@ -5,6 +5,30 @@
 {% block content %}
 <div class="max-w-4xl mx-auto px-4 sm:px-6 py-10">
 
+  {% if from_quiz_results %}
+  <!-- Top Return Link & Video Quick Action -->
+  <div class="mb-4 flex flex-wrap items-center gap-2.5">
+    <a href="{{ url_for('quiz_results', topic_id=source_topic_id) }}"
+       class="inline-flex items-center gap-1.5 text-xs font-bold text-[#1a6b5f] hover:text-[#10222c] bg-[#f6f3ed] hover:bg-[#ede6da] px-3 py-1.5 rounded-lg border border-[#d8cebe] transition shadow-sm">
+      {% if user_lang == 'kn' %}← ರಸಪ್ರಶ್ನೆ ಶಿಫಾರಸುಗಳಿಗೆ ಹಿಂತಿರುಗಿ{% elif user_lang == 'hi' %}← क्विज़ अनुशंसाओं पर वापस जाएं{% else %}← Back to Quiz Recommendations{% endif %}
+    </a>
+    {% if recommended_video_url %}
+    <button type="button"
+       data-video-title="{{ recommended_video_title or resource.topic.name }}"
+       data-video-url="{{ recommended_video_url }}"
+       data-recommendations-url="{{ url_for('quiz_results', topic_id=source_topic_id) }}"
+       data-retry-url="{{ url_for('take_quiz', topic_id=source_topic_id) }}"
+       onclick="openVideoModal(this.dataset.videoTitle, this.dataset.videoUrl, { recommendationsUrl: this.dataset.recommendationsUrl, retryQuizUrl: this.dataset.retryUrl })"
+       class="inline-flex items-center gap-1.5 text-xs font-bold bg-[#1a6b5f] hover:bg-[#135249] text-white px-3 py-1.5 rounded-lg transition shadow-sm cursor-pointer">
+      <svg class="w-3.5 h-3.5 text-[#e8a33d]" fill="currentColor" viewBox="0 0 20 20">
+        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+      </svg>
+      <span>{% if user_lang == 'kn' %}ಶಿಫಾರಸು ಮಾಡಿದ ವೀಡಿಯೋ ವೀಕ್ಷಿಸಿ{% elif user_lang == 'hi' %}अनुशंसित वीडियो देखें{% else %}Watch Recommended Video{% endif %}</span>
+    </button>
+    {% endif %}
+  </div>
+  {% endif %}
+
   <!-- Breadcrumbs & Language Switch Bar -->
   <div class="mb-6 flex flex-wrap items-center justify-between gap-4 text-xs text-gray-500">
     <div class="flex items-center gap-2">
@@ -170,9 +194,34 @@
           <span>Edit Study Notes</span>
         </a>
         {% endif %}
+        {% if from_quiz_results %}
+        <a href="{{ url_for('quiz_results', topic_id=source_topic_id) }}" class="btn-secondary text-xs font-semibold px-4 py-2">
+          {% if user_lang == 'kn' %}← ರಸಪ್ರಶ್ನೆ ಶಿಫಾರಸುಗಳಿಗೆ ಹಿಂತಿರುಗಿ{% elif user_lang == 'hi' %}← क्विज़ अनुशंसाओं पर वापस जाएं{% else %}← Back to Quiz Recommendations{% endif %}
+        </a>
+        {% if recommended_video_url %}
+        <button type="button"
+           data-video-title="{{ recommended_video_title or resource.topic.name }}"
+           data-video-url="{{ recommended_video_url }}"
+           data-recommendations-url="{{ url_for('quiz_results', topic_id=source_topic_id) }}"
+           data-retry-url="{{ url_for('take_quiz', topic_id=source_topic_id) }}"
+           onclick="openVideoModal(this.dataset.videoTitle, this.dataset.videoUrl, { recommendationsUrl: this.dataset.recommendationsUrl, retryQuizUrl: this.dataset.retryUrl })"
+           class="btn-teal text-xs font-bold px-4 py-2 inline-flex items-center gap-1.5 cursor-pointer">
+          <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+          </svg>
+          <span>{% if user_lang == 'kn' %}ಶಿಫಾರಸು ಮಾಡಿದ ವೀಡಿಯೋ ವೀಕ್ಷಿಸಿ{% elif user_lang == 'hi' %}अनुशंसित वीडियो देखें{% else %}Watch Recommended Video{% endif %}</span>
+        </button>
+        {% elif next_recommended_resource %}
+        <a href="{{ url_for('view_resource', resource_id=next_recommended_resource.id, source='quiz-results', topic_id=source_topic_id) }}"
+           class="btn-teal text-xs font-bold px-4 py-2 inline-flex items-center gap-1.5">
+          {% if user_lang == 'kn' %}ಮುಂದಿನ ಶಿಫಾರಸು ಸಂಪನ್ಮೂಲ →{% elif user_lang == 'hi' %}अगला अनुशंसित संसाधन →{% else %}Next Recommended Resource →{% endif %}
+        </a>
+        {% endif %}
+        {% else %}
         <a href="{{ url_for('resources') }}" class="btn-secondary text-xs font-semibold px-4 py-2" data-i18n="back_to_repository">
           {{ _('back_to_repository') }}
         </a>
+        {% endif %}
         <a href="{{ url_for('take_quiz', topic_id=resource.topic_id) }}" class="btn-primary text-xs font-bold px-4 py-2" data-i18n="start_quiz">
           {{ _('start_quiz') }} →
         </a>

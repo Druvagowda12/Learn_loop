@@ -421,3 +421,104 @@ def test_faculty_study_notes_crud(client):
         assert created is not None
         assert created.topic_id == 1
 
+
+def test_quiz_results_to_notes_navigation_and_restoration(client):
+    """Verify quiz results persistence, ?source=quiz-results tracking, Notes Reader links, and results restoration."""
+    client.post('/login', data={'email': 'student1@demo.test', 'password': 'learnloop123'})
+
+    with app.app_context():
+        topic = Topic.query.filter_by(name='Pointers and Memory').first()
+        assert topic is not None
+        topic_id = topic.id
+        questions = Question.query.filter_by(topic_id=topic_id).all()[:10]
+        notes_res = Resource.query.filter_by(topic_id=topic_id, type='notes').first()
+        assert notes_res is not None
+        notes_id = notes_res.id
+
+        # Submit with wrong answers so Low mastery recommends notes & video
+        sub_data = {'difficulty_mix': '6 easy, 3 medium, 1 hard'}
+        for q in questions:
+            sub_data[f'q_{q.id}'] = 'B' if q.correct_option != 'B' else 'A'
+
+    # 1. Submit quiz -> results page includes sessionStorage persistence & ?source=quiz-results links
+    res_submit = client.post(f'/quiz/{topic_id}/submit', data=sub_data)
+    assert res_submit.status_code == 200
+    assert b"learnloop_quiz_result_" in res_submit.data
+    assert b"sessionStorage.setItem" in res_submit.data
+    expected_notes_link = f"/resource/{notes_id}?source=quiz-results&amp;topic_id={topic_id}".encode()
+    expected_notes_link_raw = f"/resource/{notes_id}?source=quiz-results&topic_id={topic_id}".encode()
+    assert expected_notes_link in res_submit.data or expected_notes_link_raw in res_submit.data
+
+    # 2. Open Notes Reader from Quiz Results (?source=quiz-results&topic_id=...)
+    res_from_quiz = client.get(f'/resource/{notes_id}?source=quiz-results&topic_id={topic_id}')
+    assert res_from_quiz.status_code == 200
+    assert b"Back to Quiz Recommendations" in res_from_quiz.data
+    assert f"/quiz/{topic_id}/results".encode() in res_from_quiz.data
+    assert b"Watch Recommended Video" in res_from_quiz.data or b"Next Recommended Resource" in res_from_quiz.data
+    assert b"Back to Repository" not in res_from_quiz.data
+
+    # 3. Clicking Back to Quiz Recommendations restores full quiz results & recommendations
+    res_restored = client.get(f'/quiz/{topic_id}/results')
+    assert res_restored.status_code == 200
+    assert b"Recommended Learning Materials" in res_restored.data
+    assert b"Detailed Question Review" in res_restored.data
+    assert b"learnloop_quiz_result_" in res_restored.data
+
+    # 4. Opening Notes normally from Repository (no source=quiz-results) keeps Back to Repository unchanged
+    res_from_repo = client.get(f'/resource/{notes_id}')
+    assert res_from_repo.status_code == 200
+    assert b"Back to Repository" in res_from_repo.data
+    assert b"Back to Quiz Recommendations" not in res_from_repo.data
+
+
+def test_in_app_video_modal_integration(client):
+    """Verify video modal partial, openVideoModal bindings, and YouTube nocookie converter."""
+    client.post('/login', data={'email': 'student1@demo.test', 'password': 'learnloop123'})
+
+    with app.app_context():
+        topic = Topic.query.filter_by(name='Pointers and Memory').first()
+        assert topic is not None
+        topic_id = topic.id
+        questions = Question.query.filter_by(topic_id=topic_id).all()[:10]
+        notes_res = Resource.query.filter_by(topic_id=topic_id, type='notes').first()
+        notes_id = notes_res.id
+
+        sub_data = {'difficulty_mix': '6 easy, 3 medium, 1 hard'}
+        for q in questions:
+            sub_data[f'q_{q.id}'] = 'B' if q.correct_option != 'B' else 'A'
+
+    # 1. Quiz Results renders video modal and Open Video Stream calls openVideoModal(...)
+    res_submit = client.post(f'/quiz/{topic_id}/submit', data=sub_data)
+    assert res_submit.status_code == 200
+    assert b'id="video-player-modal"' in res_submit.data
+    assert b'id="video-modal-iframe"' in res_submit.data
+    assert b"openVideoModal(" in res_submit.data
+    assert b"Open Video Stream" in res_submit.data
+
+    # 2. Notes Reader from quiz-results renders Watch Recommended Video calling openVideoModal(...)
+    res_notes = client.get(f'/resource/{notes_id}?source=quiz-results&topic_id={topic_id}')
+    assert res_notes.status_code == 200
+    assert b'id="video-player-modal"' in res_notes.data
+    assert b"Watch Recommended Video" in res_notes.data
+    assert b"openVideoModal(" in res_notes.data
+
+    # 3. Verify script.js includes youtube-nocookie embed converter and close cleanup
+    res_js = client.get('/static/script.js')
+    assert res_js.status_code == 200
+    assert b"function openVideoModal" in res_js.data
+    assert b"https://www.youtube-nocookie.com/embed/" in res_js.data
+    assert b"closeVideoModal" in res_js.data
+    assert b"Escape" in res_js.data
+
+    # 4. Repository (/resources) video cards open inside video modal with notes & quiz URLs
+    res_repo = client.get('/resources?type=video')
+    assert res_repo.status_code == 200
+    assert b'id="video-player-modal"' in res_repo.data
+    assert b"Watch Video Lecture" in res_repo.data
+    assert b"openVideoModal(" in res_repo.data
+    assert b"data-notes-url=" in res_repo.data
+    assert b"data-retry-url=" in res_repo.data
+    assert b"Search YouTube Lecture" not in res_repo.data
+
+
+

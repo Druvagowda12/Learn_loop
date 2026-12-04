@@ -1,0 +1,99 @@
+<!-- Embedded In-App YouTube Video Player Modal -->
+<div id="video-player-modal"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="video-modal-title"
+     onclick="handleVideoModalBackdropClick(event)"
+     class="fixed inset-0 z-50 hidden items-center justify-center bg-[#0a161d]/80 backdrop-blur-sm p-3 sm:p-6 transition-opacity">
+
+  <div id="video-player-modal-dialog"
+       class="w-full max-w-4xl bg-[#fffdf8] border border-[#d8cebe] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+
+    <!-- Modal Header -->
+    <div class="bg-[#10222c] text-[#f6f3ed] px-5 py-4 border-b border-[#213947] flex items-center justify-between gap-4">
+      <div class="min-w-0">
+        <span class="text-[10px] uppercase font-bold tracking-widest text-[#e8a33d] block">
+          {% if user_lang == 'kn' %}ಅಂತರ್ಗತ ವೀಡಿಯೋ ಉಪನ್ಯಾಸ{% elif user_lang == 'hi' %}इन-ऐप वीडियो व्याख्यान{% else %}In-App Video Lecture{% endif %}
+        </span>
+        <h3 id="video-modal-title" class="text-sm sm:text-lg font-serif font-bold text-white truncate mt-0.5">
+          Video Lecture
+        </h3>
+      </div>
+
+      <button type="button"
+              id="video-modal-close-btn"
+              onclick="closeVideoModal()"
+              aria-label="Close Video Player"
+              class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-[#f6f3ed] hover:text-[#e8a33d] flex items-center justify-center text-xl font-bold leading-none transition flex-shrink-0 cursor-pointer">
+        &times;
+      </button>
+    </div>
+
+    <!-- 16:9 Responsive Video Embed Container -->
+    <div class="bg-[#0a161d] relative w-full aspect-video">
+      <iframe id="video-modal-iframe"
+              class="w-full h-full"
+              src=""
+              title="In-App Video Lecture"
+              frameborder="0"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              referrerpolicy="strict-origin-when-cross-origin"
+              allowfullscreen>
+      </iframe>
+
+      <!-- Fallback UI if URL does not carry a direct YouTube Video ID -->
+      <div id="video-modal-fallback"
+           class="hidden absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-[#f6f3ed] bg-gradient-to-br from-[#10222c] to-[#1a6b5f]">
+        <svg class="w-14 h-14 text-[#e8a33d] mb-3" fill="currentColor" viewBox="0 0 24 24">
+          <path d="M19.615 3.184c-3.604-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/>
+        </svg>
+        <p class="text-sm sm:text-base font-serif font-bold mb-1">
+          {% if user_lang == 'kn' %}ನೇರ ವೀಡಿಯೋ ಎಂಬೆಡ್ ಲಭ್ಯವಿಲ್ಲ{% elif user_lang == 'hi' %}डायरेक्ट वीडियो एम्बेड उपलब्ध नहीं है{% else %}Direct Embed Unavailable for This Stream{% endif %}
+        </p>
+        <p class="text-xs text-gray-200 max-w-md mb-4">
+          {% if user_lang == 'kn' %}ಈ ವೀಡಿಯೋವನ್ನು ನೇರವಾಗಿ YouTube ನಲ್ಲಿ ವೀಕ್ಷಿಸಲು ಕೆಳಗಿನ ಬಟನ್ ಕ್ಲಿಕ್ ಮಾಡಿ.{% elif user_lang == 'hi' %}इस वीडियो को सीधे YouTube पर देखने के लिए नीचे दिए गए बटन पर क्लिक करें।{% else %}Open this curated engineering stream directly on YouTube.{% endif %}
+        </p>
+        <a id="video-modal-fallback-link"
+           href="#"
+           target="_blank"
+           rel="noopener noreferrer"
+           class="btn-primary text-xs font-bold px-5 py-2.5">
+          {% if user_lang == 'kn' %}YouTube ನಲ್ಲಿ ತೆರೆಯಿರಿ ↗{% elif user_lang == 'hi' %}YouTube पर खोलें ↗{% else %}Open on YouTube ↗{% endif %}
+        </a>
+      </div>
+    </div>
+
+    <!-- Footer Quick-Action Bar -->
+    <div class="bg-[#f6f3ed] px-4 sm:px-5 py-3.5 border-t border-[#e2dacd] flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <a id="video-modal-notes-btn"
+           href="#"
+           class="hidden btn-secondary text-xs font-semibold px-3.5 py-2 inline-flex items-center gap-1.5">
+          <span>{% if user_lang == 'kn' %}ಅಧ್ಯಯನ ಟಿಪ್ಪಣಿಗಳನ್ನು ಓದಿ{% elif user_lang == 'hi' %}अध्ययन नोट्स पढ़ें{% else %}Read Study Notes{% endif %}</span>
+        </a>
+
+        <button type="button"
+                id="video-modal-back-btn"
+                onclick="handleVideoModalBackAction()"
+                class="btn-secondary text-xs font-semibold px-3.5 py-2 inline-flex items-center gap-1.5 cursor-pointer">
+          <span>{% if user_lang == 'kn' %}ಶಿಫಾರಸುಗಳಿಗೆ ಹಿಂತಿರುಗಿ{% elif user_lang == 'hi' %}अनुशंसाओं पर वापस जाएं{% else %}Back to Recommendations{% endif %}</span>
+        </button>
+
+        <a id="video-modal-retry-btn"
+           href="#"
+           class="hidden btn-primary text-xs font-bold px-3.5 py-2 inline-flex items-center gap-1.5">
+          <span>{% if user_lang == 'kn' %}ಮತ್ತೆ ರಸಪ್ರಶ್ನೆ ಪ್ರಯತ್ನಿಸಿ{% elif user_lang == 'hi' %}पुनः क्विज़ प्रयास करें{% else %}Retry Quiz{% endif %}</span>
+        </a>
+      </div>
+
+      <a id="video-modal-external-link"
+         href="#"
+         target="_blank"
+         rel="noopener noreferrer"
+         class="text-xs font-semibold text-[#1a6b5f] hover:text-[#10222c] hover:underline inline-flex items-center gap-1 ml-auto">
+        <span>{% if user_lang == 'kn' %}YouTube ನಲ್ಲಿ ತೆರೆಯಿರಿ ↗{% elif user_lang == 'hi' %}YouTube पर खोलें ↗{% else %}Open on YouTube ↗{% endif %}</span>
+      </a>
+    </div>
+
+  </div>
+</div>

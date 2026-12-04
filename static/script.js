@@ -426,3 +426,149 @@ function fallbackCopy(text, btn) {
     console.error('Failed to copy code snippet:', err);
   }
 }
+
+// ----------------------------------------------------------------------------
+// Embedded In-App YouTube Video Player Modal
+// ----------------------------------------------------------------------------
+let activeVideoModalRecommendationsUrl = '';
+
+function extractYouTubeVideoId(url) {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+
+  // Match standard watch?v=, youtu.be/, embed/, shorts/, or live/ URLs
+  const patterns = [
+    /(?:youtube\.com\/watch\?(?:.*&)?v=)([A-Za-z0-9_-]{6,})/,
+    /(?:youtu\.be\/)([A-Za-z0-9_-]{6,})/,
+    /(?:youtube(?:-nocookie)?\.com\/(?:embed|shorts|live)\/)([A-Za-z0-9_-]{6,})/
+  ];
+  for (const regex of patterns) {
+    const match = trimmed.match(regex);
+    if (match && match[1]) {
+      return match[1];
+    }
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    const vParam = parsed.searchParams.get('v');
+    if (vParam) return vParam;
+  } catch (e) { }
+
+  return null;
+}
+
+function toYouTubeNoCookieEmbedUrl(url) {
+  const videoId = extractYouTubeVideoId(url);
+  if (!videoId) return null;
+  return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0`;
+}
+
+function openVideoModal(title, url, options = {}) {
+  const modal = document.getElementById('video-player-modal');
+  const titleEl = document.getElementById('video-modal-title');
+  const iframe = document.getElementById('video-modal-iframe');
+  const fallbackEl = document.getElementById('video-modal-fallback');
+  const fallbackLink = document.getElementById('video-modal-fallback-link');
+  const externalLink = document.getElementById('video-modal-external-link');
+  const notesBtn = document.getElementById('video-modal-notes-btn');
+  const retryBtn = document.getElementById('video-modal-retry-btn');
+
+  if (!modal || !iframe) return;
+
+  if (titleEl) {
+    titleEl.textContent = title || 'Video Lecture';
+  }
+
+  const rawUrl = (url || '#').trim();
+  const embedUrl = toYouTubeNoCookieEmbedUrl(rawUrl);
+
+  if (embedUrl) {
+    iframe.src = embedUrl;
+    iframe.classList.remove('hidden');
+    if (fallbackEl) fallbackEl.classList.add('hidden');
+  } else {
+    iframe.src = '';
+    iframe.classList.add('hidden');
+    if (fallbackEl) fallbackEl.classList.remove('hidden');
+    if (fallbackLink) fallbackLink.href = rawUrl;
+  }
+
+  if (externalLink) {
+    externalLink.href = rawUrl;
+  }
+
+  if (notesBtn) {
+    if (options && options.notesUrl) {
+      notesBtn.href = options.notesUrl;
+      notesBtn.classList.remove('hidden');
+    } else {
+      notesBtn.href = '#';
+      notesBtn.classList.add('hidden');
+    }
+  }
+
+  if (retryBtn) {
+    if (options && options.retryQuizUrl) {
+      retryBtn.href = options.retryQuizUrl;
+      retryBtn.classList.remove('hidden');
+    } else {
+      retryBtn.href = '#';
+      retryBtn.classList.add('hidden');
+    }
+  }
+
+  activeVideoModalRecommendationsUrl = (options && options.recommendationsUrl) ? options.recommendationsUrl : '';
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  document.body.style.overflow = 'hidden';
+
+  const closeBtn = document.getElementById('video-modal-close-btn');
+  if (closeBtn) {
+    setTimeout(() => closeBtn.focus(), 50);
+  }
+}
+
+function closeVideoModal() {
+  const modal = document.getElementById('video-player-modal');
+  const iframe = document.getElementById('video-modal-iframe');
+  const fallbackEl = document.getElementById('video-modal-fallback');
+
+  if (iframe) {
+    iframe.src = '';
+  }
+  if (fallbackEl) {
+    fallbackEl.classList.add('hidden');
+  }
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+  document.body.style.overflow = '';
+}
+
+function handleVideoModalBackdropClick(event) {
+  const modal = document.getElementById('video-player-modal');
+  if (modal && event.target === modal) {
+    closeVideoModal();
+  }
+}
+
+function handleVideoModalBackAction() {
+  const targetUrl = activeVideoModalRecommendationsUrl;
+  closeVideoModal();
+  if (targetUrl) {
+    window.location.href = targetUrl;
+  }
+}
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    const modal = document.getElementById('video-player-modal');
+    if (modal && !modal.classList.contains('hidden')) {
+      closeVideoModal();
+    }
+  }
+});
