@@ -77,29 +77,22 @@ _raw_db_url = os.environ.get('DATABASE_URL', 'sqlite:///learnloop.db')
 if os.environ.get('TESTING') == '1':
     _db_url = 'sqlite:///:memory:'
 else:
-    # Normalize postgres:// / postgresql:// to use psycopg v3 driver cleanly
+    # Normalize postgres:// to postgresql:// for SQLAlchemy 1.4+ compatibility
     if _raw_db_url.startswith('postgres://'):
-        _db_url = _raw_db_url.replace('postgres://', 'postgresql+psycopg://', 1)
-    elif _raw_db_url.startswith('postgresql://'):
-        _db_url = _raw_db_url.replace('postgresql://', 'postgresql+psycopg://', 1)
+        _db_url = _raw_db_url.replace('postgres://', 'postgresql://', 1)
     else:
         _db_url = _raw_db_url
 
 app.config['SQLALCHEMY_DATABASE_URI'] = _db_url
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-# Supabase serverless PostgreSQL Transaction Pooler (port 6543) engine options:
+# Serverless PostgreSQL engine options:
 # - pool_pre_ping: validates connections before use; cleanly handles idle/wake-up
 # - pool_recycle: recycles connections after 5 minutes to prevent stale dropped sockets
-# - connect_args.prepare_threshold=None: disables server-side prepared statements for psycopg v3 + PgBouncer
-_engine_options = {
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
     'pool_pre_ping': True,
     'pool_recycle': 300,
 }
-if _db_url.startswith('postgresql'):
-    _engine_options['connect_args'] = {'prepare_threshold': None}
-
-app.config['SQLALCHEMY_ENGINE_OPTIONS'] = _engine_options
 
 db.init_app(app)
 
