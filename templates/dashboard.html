@@ -17,6 +17,9 @@
       <h1 class="text-3xl sm:text-4xl font-serif font-bold text-[#10222c] mt-1">
         <span data-i18n="learning_progress">{{ _('learning_progress') }}</span>: {{ user.name }}
       </h1>
+      <span class="inline-flex items-center mt-2 px-3 py-1 rounded-full text-xs font-semibold bg-[#e7f3f0] text-[#1a6b5f] border border-[#1a6b5f]/30">
+        {{ user.study_year or '1st Year' }} — {{ (user.semester or '1st Sem')|replace(' Sem', ' Semester') }}
+      </span>
       <p class="text-sm text-[#6b7a82] mt-1" data-i18n="topics_subtitle">
         {{ _('topics_subtitle') }}
       </p>

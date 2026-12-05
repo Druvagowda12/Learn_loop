@@ -283,6 +283,8 @@ def seed_database(app):
             name="Adithya (Demo Student 1)",
             email="student1@demo.test",
             role="student",
+            study_year="1st Year",
+            semester="1st Sem",
             preferred_language="en",
             is_synthetic=True
         )
@@ -293,6 +295,8 @@ def seed_database(app):
             name="Kavya (Demo Student 2)",
             email="student2@demo.test",
             role="student",
+            study_year="1st Year",
+            semester="1st Sem",
             preferred_language="kn",
             is_synthetic=True
         )
@@ -303,6 +307,8 @@ def seed_database(app):
             name="Prof. Shruthi K. N (Faculty)",
             email="teacher@demo.test",
             role="teacher",
+            study_year="1st Year",
+            semester="1st Sem",
             preferred_language="en",
             is_synthetic=True
         )

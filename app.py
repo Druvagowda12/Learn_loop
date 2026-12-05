@@ -689,6 +689,32 @@ with app.app_context():
             else:
                 db.session.execute(sa_text("ALTER TABLE questions ADD COLUMN diagram_svg TEXT;"))
             db.session.commit()
+
+        # Preserve existing Supabase/Postgres users: add cohort columns only when missing.
+        user_cols = [c['name'] for c in sa_inspect(db.engine).get_columns('users')]
+        if db.engine.dialect.name == 'postgresql':
+            db.session.execute(sa_text(
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS study_year VARCHAR(20) DEFAULT '1st Year';"
+            ))
+            db.session.execute(sa_text(
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS semester VARCHAR(20) DEFAULT '1st Sem';"
+            ))
+        else:
+            if 'study_year' not in user_cols:
+                db.session.execute(sa_text(
+                    "ALTER TABLE users ADD COLUMN study_year VARCHAR(20) DEFAULT '1st Year';"
+                ))
+            if 'semester' not in user_cols:
+                db.session.execute(sa_text(
+                    "ALTER TABLE users ADD COLUMN semester VARCHAR(20) DEFAULT '1st Sem';"
+                ))
+        db.session.execute(sa_text(
+            "UPDATE users SET study_year = '1st Year' WHERE study_year IS NULL;"
+        ))
+        db.session.execute(sa_text(
+            "UPDATE users SET semester = '1st Sem' WHERE semester IS NULL;"
+        ))
+        db.session.commit()
         if not Subject.query.first():
             seed_database(app)
     except Exception as e:
@@ -726,6 +752,71 @@ def faculty_required(f):
     return decorated_function
 
 teacher_required = faculty_required
+
+VALID_STUDY_YEARS = ('1st Year', '2nd Year', '3rd Year', '4th Year')
+VALID_SEMESTERS = (
+    '1st Sem', '2nd Sem', '3rd Sem', '4th Sem',
+    '5th Sem', '6th Sem', '7th Sem', '8th Sem',
+)
+SEMESTER_TO_YEAR = {
+    '1st Sem': '1st Year',
+    '2nd Sem': '1st Year',
+    '3rd Sem': '2nd Year',
+    '4th Sem': '2nd Year',
+    '5th Sem': '3rd Year',
+    '6th Sem': '3rd Year',
+    '7th Sem': '4th Year',
+    '8th Sem': '4th Year',
+}
+
+
+def normalize_cohort(study_year, semester):
+    """Keep year and semester paired: semesters 1–2 are 1st Year, 3–4 are 2nd Year, and so on."""
+    semester = (semester or '').strip()
+    if semester not in VALID_SEMESTERS:
+        semester = '1st Sem'
+    study_year = SEMESTER_TO_YEAR[semester]
+    if study_year not in VALID_STUDY_YEARS:
+        study_year = '1st Year'
+    return study_year, semester
+
+
+def semester_display(semester):
+    semester = semester or '1st Sem'
+    if semester.endswith(' Sem'):
+        return semester[:-4] + ' Semester'
+    return semester
+
+
+def cohort_students_for(faculty_user):
+    """Students whose year and semester match the faculty member's assignment."""
+    year = (faculty_user.study_year or '1st Year') if faculty_user else '1st Year'
+    sem = (faculty_user.semester or '1st Sem') if faculty_user else '1st Sem'
+    students = User.query.filter(
+        User.role == 'student',
+        db.func.coalesce(User.study_year, '1st Year') == year,
+        db.func.coalesce(User.semester, '1st Sem') == sem,
+    ).all()
+    return year, sem, students
+
+
+def _purge_learning_records(user_ids):
+    """Delete quiz, progress, and view rows for the given user ids."""
+    if not user_ids:
+        return
+    attempt_ids = [
+        a.id for a in Attempt.query.filter(Attempt.user_id.in_(user_ids)).all()
+    ]
+    if attempt_ids:
+        AttemptAnswer.query.filter(
+            AttemptAnswer.attempt_id.in_(attempt_ids)
+        ).delete(synchronize_session=False)
+    Attempt.query.filter(Attempt.user_id.in_(user_ids)).delete(synchronize_session=False)
+    QuizAttempt.query.filter(QuizAttempt.user_id.in_(user_ids)).delete(synchronize_session=False)
+    LessonProgress.query.filter(LessonProgress.user_id.in_(user_ids)).delete(synchronize_session=False)
+    Certificate.query.filter(Certificate.user_id.in_(user_ids)).delete(synchronize_session=False)
+    TopicProgress.query.filter(TopicProgress.user_id.in_(user_ids)).delete(synchronize_session=False)
+    ResourceView.query.filter(ResourceView.user_id.in_(user_ids)).delete(synchronize_session=False)
 
 
 
@@ -821,6 +912,11 @@ def register():
             flash("An account with that email already exists. Please sign in.", "warning")
             return redirect(url_for('login'))
 
+        study_year, semester = normalize_cohort(
+            request.form.get('study_year', ''),
+            request.form.get('semester', ''),
+        )
+
         # Determine role based on registration form (default student)
         selected_role = request.form.get('role', 'student').strip().lower()
         if selected_role in ('faculty', 'teacher'):
@@ -838,6 +934,8 @@ def register():
             name=name,
             email=email,
             role=role_to_set,
+            study_year=study_year,
+            semester=semester,
             preferred_language=pref_lang,
             is_synthetic=False
         )
@@ -1522,17 +1620,34 @@ def dashboard():
 @app.route('/faculty')
 @faculty_required
 def teacher_dashboard():
-    # 1. Topic class averages and low-mastery counts
+    faculty = db.session.get(User, session.get('user_id'))
+    cohort_year, cohort_sem, students = cohort_students_for(faculty)
+    cohort_ids = [s.id for s in students]
+
+    # 1. Topic class averages and low-mastery counts (this faculty member's cohort only)
     topics = Topic.query.all()
     topic_stats = []
 
     for t in topics:
-        topic_attempts = Attempt.query.filter_by(topic_id=t.id).all()
+        if cohort_ids:
+            topic_attempts = Attempt.query.filter(
+                Attempt.topic_id == t.id,
+                Attempt.user_id.in_(cohort_ids),
+            ).all()
+            low_count = TopicProgress.query.filter(
+                TopicProgress.topic_id == t.id,
+                TopicProgress.mastery_level == 'Low',
+                TopicProgress.user_id.in_(cohort_ids),
+            ).count()
+            total_tested = TopicProgress.query.filter(
+                TopicProgress.topic_id == t.id,
+                TopicProgress.user_id.in_(cohort_ids),
+            ).count()
+        else:
+            topic_attempts = []
+            low_count = 0
+            total_tested = 0
         avg_pct = round(sum(a.score_pct for a in topic_attempts) / len(topic_attempts), 1) if topic_attempts else None
-        
-        # Count students with Low mastery
-        low_count = TopicProgress.query.filter_by(topic_id=t.id, mastery_level='Low').count()
-        total_tested = TopicProgress.query.filter_by(topic_id=t.id).count()
 
         topic_stats.append({
             'topic': t,
@@ -1543,8 +1658,7 @@ def teacher_dashboard():
             'needs_attention': (low_count >= 1) or (avg_pct is not None and avg_pct < 50.0)
         })
 
-    # 2. Latest scores, weak topics, and subject breakdown per student
-    students = User.query.filter_by(role='student').all()
+    # 2. Latest scores, weak topics, and subject breakdown per student in this cohort
     student_summaries = []
     for s in students:
         s_attempts = Attempt.query.filter_by(user_id=s.id).order_by(Attempt.taken_at.desc()).all()
@@ -1608,7 +1722,10 @@ def teacher_dashboard():
         topic_stats=topic_stats,
         student_summaries=student_summaries,
         all_notes=all_notes,
-        note_counts=note_counts
+        note_counts=note_counts,
+        faculty_name=faculty.name if faculty else session.get('user_name', ''),
+        cohort_year=cohort_year,
+        cohort_semester_label=semester_display(cohort_sem),
     )
 
 
@@ -1621,65 +1738,41 @@ def clear_student_data():
 
     action = request.form.get('action', 'clear_all')
     student_id = request.form.get('student_id', type=int)
+    faculty = db.session.get(User, session.get('user_id'))
+    _cohort_year, _cohort_sem, cohort_students = cohort_students_for(faculty)
+    cohort_ids = {s.id for s in cohort_students}
+
+    def _in_cohort(student):
+        return bool(student) and student.role == 'student' and student.id in cohort_ids
 
     try:
         if action == 'clear_all':
-            # Clear all attempts, attempt answers, topic progress, resource views, certificates, and LMS tracking
-            AttemptAnswer.query.delete(synchronize_session=False)
-            Attempt.query.delete(synchronize_session=False)
-            TopicProgress.query.delete(synchronize_session=False)
-            ResourceView.query.delete(synchronize_session=False)
-            QuizAttempt.query.delete(synchronize_session=False)
-            LessonProgress.query.delete(synchronize_session=False)
-            Certificate.query.delete(synchronize_session=False)
+            _purge_learning_records(list(cohort_ids))
             db.session.commit()
             flash("All student diagnostic quiz records, attempt histories, and progress data have been cleared successfully.", "success")
             return redirect(url_for('teacher_dashboard'))
 
         elif action == 'reset_student' and student_id:
             student = db.session.get(User, student_id)
-            if not student or student.role not in ('student',):
+            if not _in_cohort(student):
                 flash("Student record not found or cannot be modified.", "error")
                 return redirect(url_for('teacher_dashboard'))
 
-            # 1. Delete dependent AttemptAnswers for student's attempts first (FK constraint)
-            student_attempt_ids = [a.id for a in Attempt.query.filter_by(user_id=student.id).all()]
-            if student_attempt_ids:
-                AttemptAnswer.query.filter(AttemptAnswer.attempt_id.in_(student_attempt_ids)).delete(synchronize_session=False)
-
-            # 2. Delete all other dependent child records in safe order
-            Attempt.query.filter_by(user_id=student.id).delete(synchronize_session=False)
-            QuizAttempt.query.filter_by(user_id=student.id).delete(synchronize_session=False)
-            LessonProgress.query.filter_by(user_id=student.id).delete(synchronize_session=False)
-            Certificate.query.filter_by(user_id=student.id).delete(synchronize_session=False)
-            TopicProgress.query.filter_by(user_id=student.id).delete(synchronize_session=False)
-            ResourceView.query.filter_by(user_id=student.id).delete(synchronize_session=False)
-
+            _purge_learning_records([student.id])
             db.session.commit()
             flash(f"Progress and attempt records for student '{student.name}' have been reset to zero successfully.", "success")
             return redirect(url_for('teacher_dashboard'))
 
         elif action == 'delete_student' and student_id:
             student = db.session.get(User, student_id)
-            if not student or student.role not in ('student',):
+            if not _in_cohort(student):
                 flash("Student record not found or cannot be deleted.", "error")
                 return redirect(url_for('teacher_dashboard'))
 
             name = student.name
-            # 1. Delete dependent AttemptAnswers for student's attempts first (FK constraint)
-            student_attempt_ids = [a.id for a in Attempt.query.filter_by(user_id=student.id).all()]
-            if student_attempt_ids:
-                AttemptAnswer.query.filter(AttemptAnswer.attempt_id.in_(student_attempt_ids)).delete(synchronize_session=False)
+            _purge_learning_records([student.id])
 
-            # 2. Delete all other dependent child records in safe order
-            Attempt.query.filter_by(user_id=student.id).delete(synchronize_session=False)
-            QuizAttempt.query.filter_by(user_id=student.id).delete(synchronize_session=False)
-            LessonProgress.query.filter_by(user_id=student.id).delete(synchronize_session=False)
-            Certificate.query.filter_by(user_id=student.id).delete(synchronize_session=False)
-            TopicProgress.query.filter_by(user_id=student.id).delete(synchronize_session=False)
-            ResourceView.query.filter_by(user_id=student.id).delete(synchronize_session=False)
-
-            # 3. Delete parent User record
+            # Delete parent User record
             db.session.delete(student)
             db.session.commit()
 

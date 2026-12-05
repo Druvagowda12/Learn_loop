@@ -22,6 +22,8 @@ class User(BaseModel):
     email = db.Column(db.String(150), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(20), default='student', nullable=False)  # 'student' | 'teacher'
+    study_year = db.Column(db.String(20), nullable=True, default='1st Year')
+    semester = db.Column(db.String(20), nullable=True, default='1st Sem')
     preferred_language = db.Column(db.String(10), default='en', nullable=False)  # 'en' | 'hi' | 'kn'
     created_at = db.Column(db.DateTime, default=utc_now, nullable=False)
     is_synthetic = db.Column(db.Boolean, default=False, nullable=False)
@@ -45,6 +47,8 @@ class User(BaseModel):
             'name': self.name,
             'email': self.email,
             'role': self.role,
+            'study_year': self.study_year,
+            'semester': self.semester,
             'preferred_language': self.preferred_language
         }
 

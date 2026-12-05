@@ -13,7 +13,7 @@ import os
 import json
 import pytest
 from app import app, db
-from models import User, Topic, Question, Attempt, QuizAttempt, Resource
+from models import User, Topic, Question, Attempt, QuizAttempt, Resource, TopicProgress
 
 
 def test_public_and_core_endpoints(client):
@@ -831,6 +831,98 @@ def test_global_loading_animations_system(client):
         resp = client.get(auth_path)
         assert resp.status_code == 200
         assert b'id="global-top-loader"' in resp.data
+
+
+def test_year_semester_cohort_linking(client):
+    """Faculty analytics stay inside the assigned year and semester."""
+    res_form = client.get('/register')
+    assert res_form.status_code == 200
+    assert b'name="study_year"' in res_form.data
+    assert b'name="semester"' in res_form.data
+    assert b'8th Sem' in res_form.data
+    assert b'syncYearFromSemester' in res_form.data
+    assert b'Assigned Year & Semester' in res_form.data
+
+    expected_code = os.getenv('FACULTY_ACCESS_CODE', 'GECM@123').strip().strip('"').strip("'")
+
+    res_in = client.post('/register', data={
+        'name': 'Meera Cohort',
+        'email': 'meera.cohort@example.edu',
+        'password': 'Password123!',
+        'role': 'student',
+        'study_year': '1st Year',
+        'semester': '7th Sem',
+        'preferred_language': 'en',
+        'consent': 'on',
+    }, follow_redirects=True)
+    assert res_in.status_code == 200
+
+    client.get('/logout')
+    res_out = client.post('/register', data={
+        'name': 'Outsider Cohort',
+        'email': 'outsider.cohort@example.edu',
+        'password': 'Password123!',
+        'role': 'student',
+        'study_year': '1st Year',
+        'semester': '1st Sem',
+        'preferred_language': 'en',
+        'consent': 'on',
+    }, follow_redirects=True)
+    assert res_out.status_code == 200
+
+    with app.app_context():
+        meera = User.query.filter_by(email='meera.cohort@example.edu').first()
+        outsider = User.query.filter_by(email='outsider.cohort@example.edu').first()
+        assert meera.study_year == '4th Year'
+        assert meera.semester == '7th Sem'
+        assert outsider.study_year == '1st Year'
+        assert outsider.semester == '1st Sem'
+        topic = Topic.query.first()
+        db.session.add(Attempt(
+            user_id=meera.id, topic_id=topic.id, score_pct=73.3, difficulty_mix='cohort'
+        ))
+        db.session.add(QuizAttempt(
+            user_id=meera.id, subject='C Programming', topic=topic.name,
+            difficulty='medium', score_percent=73.3, weak_topics='Pointers'
+        ))
+        db.session.add(TopicProgress(
+            user_id=meera.id, topic_id=topic.id, mastery_level='Low', mastery_pct=73.3
+        ))
+        db.session.add(Attempt(
+            user_id=outsider.id, topic_id=topic.id, score_pct=17.7, difficulty_mix='other'
+        ))
+        db.session.commit()
+
+    client.get('/logout')
+    res_fac = client.post('/register', data={
+        'name': 'Prof. Cohort',
+        'email': 'prof.cohort@example.edu',
+        'password': 'FacultyPassword123!',
+        'role': 'faculty',
+        'faculty_access_code': expected_code,
+        'study_year': '4th Year',
+        'semester': '7th Sem',
+        'preferred_language': 'en',
+        'consent': 'on',
+    }, follow_redirects=True)
+    assert res_fac.status_code == 200
+    assert b'Prof. Cohort' in res_fac.data
+    assert b'Cohort: 4th Year' in res_fac.data
+    assert '4th Year — 7th Semester'.encode() in res_fac.data
+    assert b'Meera Cohort' in res_fac.data
+    assert b'outsider.cohort@example.edu' not in res_fac.data
+    assert b'73.3%' in res_fac.data
+    assert b'17.7%' not in res_fac.data
+
+    client.get('/logout')
+    client.post('/login', data={
+        'email': 'meera.cohort@example.edu',
+        'password': 'Password123!',
+    })
+    res_dash = client.get('/dashboard')
+    assert res_dash.status_code == 200
+    assert b'Meera Cohort' in res_dash.data
+    assert '4th Year — 7th Semester'.encode() in res_dash.data
 
 
 
