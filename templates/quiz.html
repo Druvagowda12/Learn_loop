@@ -23,10 +23,17 @@ Adaptive Quiz · {{ topic.name|localize }}
 
       <div class="sm:flex sm:items-start sm:justify-between gap-6">
         <div>
-          <div class="flex items-center gap-2 mb-2">
+          <div class="flex flex-wrap items-center gap-2 mb-2">
             <span class="eyebrow">{{ topic.subject.name|localize }}</span>
             <span class="text-gray-300">•</span>
             <span class="text-xs text-gray-500 font-medium">{{ topic.name|localize }}</span>
+            {% if (score_pct|default(0)|float) >= 80 %}
+            <span id="topic-mastered-badge"
+              class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold tracking-wide bg-[#1b4332] text-[#f4d35e] border border-[#d4af37] shadow-xs">
+              <span>🏆</span>
+              <span>{% if user_lang == 'kn' %}ವಿಷಯದಲ್ಲಿ ಪ್ರಾವೀಣ್ಯತೆ! (Topic Mastered!){% elif user_lang == 'hi' %}विषय में दक्षता! (Topic Mastered!){% else %}Topic Mastered!{% endif %}</span>
+            </span>
+            {% endif %}
           </div>
 
           <h1 class="text-2xl sm:text-3xl font-serif font-bold text-[#10222c]">
@@ -39,9 +46,9 @@ Adaptive Quiz · {{ topic.name|localize }}
         </div>
 
         <!-- Score Dial / Pill -->
-        <div class="mt-4 sm:mt-0 flex-shrink-0 text-center bg-[#ede6da] p-4 rounded-2xl border border-[#d8cebe]">
+        <div class="mt-4 sm:mt-0 flex-shrink-0 text-center bg-[#ede6da] p-4 rounded-2xl border {% if (score_pct|default(0)|float) >= 80 %}border-[#d4af37] ring-2 ring-[#d4af37]/30 shadow-sm{% else %}border-[#d8cebe]{% endif %}">
           <span class="text-xs uppercase tracking-wider text-gray-500 font-semibold block">
-            {% if user_lang == 'kn' %}ಅಂಕ{% else %}Score{% endif %}
+            {% if user_lang == 'kn' %}ಅಂಕ{% elif user_lang == 'hi' %}अंक{% else %}Score{% endif %}
           </span>
           <div class="text-4xl font-serif font-bold text-[#10222c] my-0.5">
             {{ score_pct|round(0)|int }}<span class="text-xl font-sans text-gray-500">%</span>
@@ -49,15 +56,15 @@ Adaptive Quiz · {{ topic.name|localize }}
 
           {% if mastery_calc.mastery_level == 'High' %}
           <span class="inline-block px-3 py-0.5 rounded-full text-xs font-bold badge-high">
-            {% if user_lang == 'kn' %}ಉನ್ನತ ಪ್ರಾವೀಣ್ಯತೆ (High){% else %}High Mastery{% endif %}
+            {% if user_lang == 'kn' %}ಉನ್ನತ ಪ್ರಾವೀಣ್ಯತೆ (High){% elif user_lang == 'hi' %}उच्च दक्षता (High){% else %}High Mastery{% endif %}
           </span>
           {% elif mastery_calc.mastery_level == 'Medium' %}
           <span class="inline-block px-3 py-0.5 rounded-full text-xs font-bold badge-medium">
-            {% if user_lang == 'kn' %}ಮಧ್ಯಮ ಪ್ರಾವೀಣ್ಯತೆ (Medium){% else %}Medium Mastery{% endif %}
+            {% if user_lang == 'kn' %}ಮಧ್ಯಮ ಪ್ರಾವೀಣ್ಯತೆ (Medium){% elif user_lang == 'hi' %}मध्यम दक्षता (Medium){% else %}Medium Mastery{% endif %}
           </span>
           {% else %}
           <span class="inline-block px-3 py-0.5 rounded-full text-xs font-bold badge-low">
-            {% if user_lang == 'kn' %}ಕಲಿಕಾ ಸುಧಾರಣೆ ಅಗತ್ಯ (Low){% else %}Low Mastery{% endif %}
+            {% if user_lang == 'kn' %}ಕಲಿಕಾ ಸುಧಾರಣೆ ಅಗತ್ಯ (Low){% elif user_lang == 'hi' %}सुधार आवश्यक (Low){% else %}Low Mastery{% endif %}
           </span>
           {% endif %}
         </div>
@@ -279,18 +286,22 @@ Adaptive Quiz · {{ topic.name|localize }}
           </span>
           <div class="flex flex-wrap gap-1.5">
             <a href="{{ url_for('take_quiz', topic_id=topic.id) }}" 
+               onclick="showSectionSkeleton('quiz-form', 'quiz-skeleton-loader')"
                class="px-3 py-1 rounded-lg border font-semibold transition-all {% if not active_tier %}bg-[#10222c] text-white border-[#10222c] shadow-sm{% else %}bg-white text-gray-700 hover:bg-gray-100 border-[#d8cebe]{% endif %}">
               {% if user_lang == 'kn' %}ಹೊಂದಾಣಿಕೆ (Adaptive){% elif user_lang == 'hi' %}अनुकूली (Adaptive){% else %}Adaptive (Mix){% endif %}
             </a>
             <a href="{{ url_for('take_quiz', topic_id=topic.id, difficulty='easy') }}" 
+               onclick="showSectionSkeleton('quiz-form', 'quiz-skeleton-loader')"
                class="px-3 py-1 rounded-lg border font-semibold transition-all {% if active_tier == 'easy' %}bg-emerald-700 text-white border-emerald-700 shadow-sm{% else %}bg-white text-emerald-800 hover:bg-emerald-50 border-emerald-200{% endif %}">
               {% if user_lang == 'kn' %}ಸುಲಭ (Easy){% elif user_lang == 'hi' %}आसान (Easy){% else %}Easy{% endif %}
             </a>
             <a href="{{ url_for('take_quiz', topic_id=topic.id, difficulty='medium') }}" 
+               onclick="showSectionSkeleton('quiz-form', 'quiz-skeleton-loader')"
                class="px-3 py-1 rounded-lg border font-semibold transition-all {% if active_tier == 'medium' %}bg-amber-600 text-white border-amber-600 shadow-sm{% else %}bg-white text-amber-800 hover:bg-amber-50 border-amber-200{% endif %}">
               {% if user_lang == 'kn' %}ಮಧ್ಯಮ (Medium){% elif user_lang == 'hi' %}मध्यम (Medium){% else %}Medium{% endif %}
             </a>
             <a href="{{ url_for('take_quiz', topic_id=topic.id, difficulty='hard') }}" 
+               onclick="showSectionSkeleton('quiz-form', 'quiz-skeleton-loader')"
                class="px-3 py-1 rounded-lg border font-semibold transition-all {% if active_tier == 'hard' %}bg-rose-700 text-white border-rose-700 shadow-sm{% else %}bg-white text-rose-800 hover:bg-rose-50 border-rose-200{% endif %}">
               {% if user_lang == 'kn' %}ಕಠಿಣ (Hard){% elif user_lang == 'hi' %}कठिन (Hard){% else %}Hard{% endif %}
             </a>
@@ -303,26 +314,47 @@ Adaptive Quiz · {{ topic.name|localize }}
       </div>
     </div>
 
-    <!-- Stepper / Progress Bar -->
-    <div class="bg-[#ede6da] p-3 rounded-xl border border-[#d8cebe] flex items-center justify-between text-xs">
-      <span id="quiz-progress-text" class="font-semibold text-[#10222c]">
-        {% if user_lang == 'kn' %}ಪ್ರಶ್ನೆ 1 / {{ questions|length }}{% elif user_lang == 'hi' %}प्रश्न 1 / {{ questions|length }}{% else %}Question 1 of {{ questions|length }}{% endif %}
-      </span>
-      <div class="w-1/2 sm:w-2/3 bg-white h-2.5 rounded-full overflow-hidden border border-[#d8cebe]">
-        <div id="quiz-progress-bar" class="bg-[#e8a33d] h-full transition-all duration-300" style="width: 10%;"></div>
+    <!-- Live Animated Quiz Progress Bar -->
+    <div id="quiz-progress-container" class="bg-[#fbf8f1] p-4 rounded-2xl border border-[#e2dacd] shadow-xs space-y-2.5">
+      <div class="flex items-center justify-between gap-3 text-xs">
+        <span id="quiz-progress-text" class="font-bold text-[#1b4332]">
+          {% if user_lang == 'kn' %}ಪ್ರಶ್ನೆ 1 / {{ questions|length }}{% elif user_lang == 'hi' %}प्रश्न 1 / {{ questions|length }}{% else %}Question 1 of {{ questions|length }}{% endif %}
+        </span>
+        <div class="flex items-center gap-2.5">
+          <span id="quiz-score-badge" class="font-mono font-semibold text-[#1a6b5f]">
+            {% if user_lang == 'kn' %}ಉತ್ತರಿಸಿದ್ದು: 0/{{ questions|length }}{% elif user_lang == 'hi' %}उत्तर दिया: 0/{{ questions|length }}{% else %}Answered: 0/{{ questions|length }}{% endif %}
+          </span>
+          <span id="quiz-progress-pct" class="font-mono font-bold text-[#1b4332] bg-[#ede6da] px-2 py-0.5 rounded-full border border-[#d4af37]/60">
+            {{ (100 / (questions|length if questions|length > 0 else 1))|round|int }}%
+          </span>
+        </div>
       </div>
-      <span id="quiz-score-badge" class="font-mono font-bold text-[#1a6b5f]">
-        {% if user_lang == 'kn' %}ಉತ್ತರಿಸಿದ್ದು: 0/{{ questions|length }}{% elif user_lang == 'hi' %}उत्तर दिया: 0/{{ questions|length }}{% else %}Answered: 0/{{ questions|length }}{% endif %}
-      </span>
+      <div class="w-full rounded-full overflow-hidden border border-[#e2dacd]" style="height: 8px; background-color: #ede6da;">
+        <div id="quiz-progress-bar"
+             style="width: 10%; height: 100%; border-radius: 9999px; background: linear-gradient(90deg, #1b4332 0%, #2d6a4f 60%, #d4af37 100%); transition: width 0.35s ease;">
+        </div>
+      </div>
+    </div>
+
+    <!-- Quiz Loading Skeleton (when switching difficulty tiers) -->
+    <div id="quiz-skeleton-loader" class="hidden skeleton-card space-y-4" aria-hidden="true">
+      <div class="skeleton h-4 w-1/4 rounded-md"></div>
+      <div class="skeleton h-6 w-5/6 rounded-md"></div>
+      <div class="space-y-2.5 pt-2">
+        <div class="skeleton h-12 w-full rounded-xl"></div>
+        <div class="skeleton h-12 w-full rounded-xl"></div>
+        <div class="skeleton h-12 w-full rounded-xl"></div>
+        <div class="skeleton h-12 w-full rounded-xl"></div>
+      </div>
     </div>
 
     <!-- Main Question Form with Strictly 4 Options (A, B, C, D) -->
-    <form id="quiz-form" method="POST" action="{{ url_for('submit_quiz', topic_id=topic.id) }}">
+    <form id="quiz-form" method="POST" action="{{ url_for('submit_quiz', topic_id=topic.id) }}" novalidate onsubmit="return validateQuizSubmit(event)">
       <input type="hidden" name="difficulty_mix" value="{{ difficulty_mix }}">
 
       {% for q in questions %}
       {% set q_idx = loop.index0 %}
-      <div class="quiz-question-card card-learnloop p-6 sm:p-8 space-y-6 {% if not loop.first %}hidden{% endif %}"
+      <div class="quiz-question-card card-learnloop card-static p-6 sm:p-8 space-y-6 {% if not loop.first %}hidden{% endif %}"
         data-q-index="{{ q_idx }}" data-q-id="{{ q.id }}">
 
         <div class="flex items-start justify-between gap-4">
@@ -440,15 +472,77 @@ Adaptive Quiz · {{ topic.name|localize }}
 {% endblock %}
 
 {% block extra_scripts %}
-{% if is_result and result_payload is defined %}
-<div id="quiz-result-data" data-result="{{ result_payload | tojson | forceescape }}" class="hidden"></div>
+{% if is_result %}
+<script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" crossorigin="anonymous"></script>
+<div id="quiz-result-data"
+     data-is-result="1"
+     data-score="{{ (score_pct or 0)|round(2) }}"
+     data-result="{% if result_payload is defined %}{{ result_payload | tojson | forceescape }}{% endif %}"
+     class="hidden"></div>
 {% endif %}
 <script>
+  (function triggerMasteryCelebration() {
+    const resMeta = document.getElementById('quiz-result-data');
+    if (!resMeta || resMeta.dataset.isResult !== '1') return;
+
+    const finalScore = Number(resMeta.dataset.score || 0);
+    if (finalScore < 80) return;
+
+    let launched = false;
+    function fireBurst() {
+      if (launched || typeof confetti !== 'function') return false;
+      launched = true;
+      const brandColors = ['#1b4332', '#2d6a4f', '#d4af37', '#f4d35e'];
+      const endAt = Date.now() + 1800;
+
+      confetti({
+        particleCount: 45,
+        spread: 65,
+        origin: { y: 0.62 },
+        colors: brandColors,
+        disableForReducedMotion: true,
+        zIndex: 30
+      });
+
+      (function frame() {
+        confetti({
+          particleCount: 3,
+          angle: 60,
+          spread: 50,
+          origin: { x: 0.08, y: 0.65 },
+          colors: brandColors,
+          disableForReducedMotion: true,
+          zIndex: 30
+        });
+        confetti({
+          particleCount: 3,
+          angle: 120,
+          spread: 50,
+          origin: { x: 0.92, y: 0.65 },
+          colors: brandColors,
+          disableForReducedMotion: true,
+          zIndex: 30
+        });
+        if (Date.now() < endAt) {
+          requestAnimationFrame(frame);
+        }
+      })();
+      return true;
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      if (!fireBurst()) {
+        window.addEventListener('load', fireBurst, { once: true });
+      }
+    });
+  })();
+
   (function persistQuizResults() {
     try {
       const dataEl = document.getElementById('quiz-result-data');
-      if (!dataEl) return;
-      const resultData = JSON.parse(dataEl.getAttribute('data-result') || '{}');
+      const rawJson = dataEl ? dataEl.getAttribute('data-result') : '';
+      if (!rawJson) return;
+      const resultData = JSON.parse(rawJson);
       if (resultData && resultData.topic_id) {
         sessionStorage.setItem(`learnloop_quiz_result_${resultData.topic_id}`, JSON.stringify(resultData));
         sessionStorage.setItem('learnloop_last_quiz_result', JSON.stringify(resultData));
@@ -464,6 +558,20 @@ Adaptive Quiz · {{ topic.name|localize }}
       console.warn('Could not persist quiz result to sessionStorage:', e);
     }
   })();
+
+  function validateQuizSubmit() {
+    const cards = document.querySelectorAll('.quiz-question-card');
+    for (let i = 0; i < cards.length; i++) {
+      const checked = cards[i].querySelector('input[type="radio"]:checked');
+      if (!checked) {
+        goToQuestion(i);
+        cards[i].classList.add('ring-2', 'ring-[#e8a33d]');
+        setTimeout(() => cards[i].classList.remove('ring-2', 'ring-[#e8a33d]'), 1400);
+        return false;
+      }
+    }
+    return true;
+  }
 
   let currentQ = 0;
   let totalQuestions = 0;
@@ -487,12 +595,17 @@ Adaptive Quiz · {{ topic.name|localize }}
         progText.innerText = `Question ${currentQ + 1} of ${totalQuestions}`;
       }
     }
-    const pct = totalQuestions > 0 ? ((currentQ + 1) / totalQuestions) * 100 : 0;
+    const answeredCount = Object.keys(answeredMap).length;
+    const stepProgress = totalQuestions > 0 ? Math.min(totalQuestions, Math.max(answeredCount, currentQ + 1)) : 0;
+    const pct = totalQuestions > 0 ? Math.round((stepProgress / totalQuestions) * 100) : 0;
     const progBar = document.getElementById('quiz-progress-bar');
     if (progBar) {
       progBar.style.width = `${pct}%`;
     }
-    const answeredCount = Object.keys(answeredMap).length;
+    const pctLabel = document.getElementById('quiz-progress-pct');
+    if (pctLabel) {
+      pctLabel.innerText = `${pct}%`;
+    }
     const badge = document.getElementById('quiz-score-badge');
     if (badge) {
       if (currentLang === 'kn') {

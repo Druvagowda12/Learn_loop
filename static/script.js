@@ -180,18 +180,21 @@ async function handleChatSubmit(event) {
   // Render user bubble
   appendChatMessage('user', query);
 
-  // Render temporary animated typing indicator
+  // Render compact 3-line pulsing shimmer skeleton while AI Tutor generates response
   const container = document.getElementById('chat-messages');
   const typingDiv = document.createElement('div');
   typingDiv.id = 'chat-typing-indicator';
-  typingDiv.className = 'fade-in flex items-center gap-2 p-3 bg-[#f6f3ed] border border-[#e2dacd] rounded-2xl rounded-tl-sm text-xs text-gray-500 max-w-[85%]';
+  typingDiv.setAttribute('aria-label', 'Learnloop AI generating response');
+  typingDiv.className = 'fade-in skeleton-card w-[82%] max-w-[300px] p-3.5 rounded-2xl rounded-tl-sm border-[#e2dacd] bg-[#fbf8f1]';
   typingDiv.innerHTML = `
-    <span class="flex items-center gap-1 text-[#1a6b5f]">
-      <span class="typing-dot"></span>
-      <span class="typing-dot"></span>
-      <span class="typing-dot"></span>
-    </span>
-    <span class="italic">Analyzing query with Learnloop AI...</span>
+    <div class="flex items-center gap-1.5 mb-2.5">
+      <span class="w-2 h-2 rounded-full bg-[#1b4332]"></span>
+      <span class="w-2 h-2 rounded-full bg-[#d4af37]"></span>
+      <div class="skeleton h-2.5 w-24 rounded-full"></div>
+    </div>
+    <div class="skeleton skeleton-line w-[94%]"></div>
+    <div class="skeleton skeleton-line w-[78%]"></div>
+    <div class="skeleton skeleton-line w-[56%]"></div>
   `;
   container.appendChild(typingDiv);
   container.scrollTop = container.scrollHeight;
@@ -321,16 +324,215 @@ function toggleMobileNav() {
   }
 }
 
+function showSectionSkeleton(contentId, skeletonId) {
+  const contentEl = document.getElementById(contentId);
+  const skeletonEl = document.getElementById(skeletonId);
+  if (contentEl && skeletonEl) {
+    contentEl.classList.add('hidden');
+    skeletonEl.classList.remove('hidden');
+    return true;
+  }
+  return false;
+}
+
+function hideAllSectionSkeletons() {
+  [
+    ['study-notes-content', 'notes-skeleton-loader'],
+    ['quiz-form', 'quiz-skeleton-loader'],
+    ['resources-grid', 'resources-skeleton-grid'],
+    ['app-main-content', 'global-page-skeleton']
+  ].forEach(([cId, sId]) => {
+    const cEl = document.getElementById(cId);
+    const sEl = document.getElementById(sId);
+    if (cEl && sEl) {
+      sEl.classList.add('hidden');
+      cEl.classList.remove('hidden');
+    }
+  });
+}
+
+// ----------------------------------------------------------------------------
+// Global Lightweight Loading System (Top Progress Bar, Button Spinners & Fetch)
+// ----------------------------------------------------------------------------
+window.LearnloopLoader = (function () {
+  let trickleTimer = null;
+  let hideTimer = null;
+  let progress = 0;
+
+  function getBar() {
+    return document.getElementById('global-top-loader');
+  }
+
+  function start() {
+    const bar = getBar();
+    if (!bar) return;
+    if (hideTimer) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+    if (trickleTimer) return;
+    progress = Math.max(progress, 18);
+    bar.classList.add('active');
+    bar.style.width = `${progress}%`;
+    trickleTimer = setInterval(() => {
+      progress = Math.min(progress + (90 - progress) * 0.18, 90);
+      bar.style.width = `${progress}%`;
+    }, 180);
+  }
+
+  function done() {
+    const bar = getBar();
+    if (trickleTimer) {
+      clearInterval(trickleTimer);
+      trickleTimer = null;
+    }
+    if (!bar) return;
+    if (!bar.classList.contains('active')) return;
+    bar.style.width = '100%';
+    hideTimer = setTimeout(() => {
+      bar.classList.remove('active');
+      setTimeout(() => {
+        if (!bar.classList.contains('active')) {
+          progress = 0;
+          bar.style.width = '0%';
+        }
+      }, 200);
+    }, 140);
+  }
+
+  function reset() {
+    if (trickleTimer) {
+      clearInterval(trickleTimer);
+      trickleTimer = null;
+    }
+    if (hideTimer) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+    progress = 0;
+    const bar = getBar();
+    if (bar) {
+      bar.classList.remove('active');
+      bar.style.width = '0%';
+    }
+  }
+
+  return { start, done, reset };
+})();
+
+function restoreLoadingButtons() {
+  document.querySelectorAll('[data-loading-active="1"]').forEach(btn => {
+    btn.disabled = false;
+    if (btn.dataset.originalHtml !== undefined) {
+      btn.innerHTML = btn.dataset.originalHtml;
+    }
+    delete btn.dataset.loadingActive;
+  });
+}
+
+// Wrap global fetch() so async API actions show top loader & re-render KaTeX safely if needed
+(function hookGlobalFetch() {
+  if (typeof window.fetch !== 'function' || window.__learnloopFetchHooked) return;
+  window.__learnloopFetchHooked = true;
+  const nativeFetch = window.fetch.bind(window);
+  let activeFetches = 0;
+
+  window.fetch = async function (...args) {
+    const url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
+    const isPrefetch = url.includes('/api/translations/');
+    if (!isPrefetch) {
+      activeFetches++;
+      if (activeFetches === 1) window.LearnloopLoader.start();
+    }
+    try {
+      return await nativeFetch(...args);
+    } finally {
+      if (!isPrefetch) {
+        activeFetches = Math.max(0, activeFetches - 1);
+        if (activeFetches === 0) window.LearnloopLoader.done();
+        setTimeout(() => {
+          if (typeof window.renderLearnloopMath === 'function') {
+            window.renderLearnloopMath(document.body);
+          }
+        }, 0);
+      }
+    }
+  };
+})();
+
+// Internal link navigation & Back-button safety
+document.addEventListener('click', (ev) => {
+  if (ev.defaultPrevented || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+  const link = ev.target.closest('a[href]');
+  if (!link) return;
+  const href = (link.getAttribute('href') || '').trim();
+  if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
+  if (link.hasAttribute('download') || link.getAttribute('target') === '_blank') return;
+  try {
+    const targetUrl = new URL(link.href, window.location.origin);
+    if (targetUrl.origin !== window.location.origin) return;
+    if (targetUrl.pathname === window.location.pathname && targetUrl.search === window.location.search && targetUrl.hash) return;
+  } catch (e) {
+    return;
+  }
+  window.LearnloopLoader.start();
+});
+
+window.addEventListener('beforeunload', () => {
+  window.LearnloopLoader.start();
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  window.LearnloopLoader.reset();
+  hideAllSectionSkeletons();
+  restoreLoadingButtons();
+});
+
+window.addEventListener('pageshow', () => {
+  window.LearnloopLoader.reset();
+  hideAllSectionSkeletons();
+  restoreLoadingButtons();
+});
+
+// Global Form Submit Spinners + Double-Submission Guard
+document.addEventListener('submit', (ev) => {
+  const form = ev.target;
+  if (!form || form.tagName !== 'FORM') return;
+  if (ev.defaultPrevented || form.dataset.noLoader === 'true') return;
+  if (typeof form.checkValidity === 'function' && !form.hasAttribute('novalidate') && !form.checkValidity()) return;
+
+  window.LearnloopLoader.start();
+  const submitter = ev.submitter || form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
+  if (submitter && submitter.tagName === 'BUTTON' && submitter.dataset.loadingActive !== '1') {
+    submitter.dataset.originalHtml = submitter.innerHTML;
+    submitter.dataset.loadingActive = '1';
+    submitter.disabled = true;
+    const isGet = (form.getAttribute('method') || 'GET').toUpperCase() === 'GET';
+    const label = form.dataset.loadingText || (isGet ? 'Loading...' : 'Submitting...');
+    submitter.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span><span>${label}</span>`;
+  }
+});
+
 function switchLanguage(lang) {
   if (!['en', 'hi', 'kn'].includes(lang)) return;
 
-  // 1. Immediately set cookie and localStorage so every navigation and click carries the chosen language
+  // 1. Immediately start top progress bar & reveal shimmer skeleton on notes/quiz/resources or fallback global container
+  window.LearnloopLoader.start();
+  const shownLocal =
+    showSectionSkeleton('study-notes-content', 'notes-skeleton-loader') ||
+    showSectionSkeleton('quiz-form', 'quiz-skeleton-loader') ||
+    showSectionSkeleton('resources-grid', 'resources-skeleton-grid');
+  if (!shownLocal) {
+    showSectionSkeleton('app-main-content', 'global-page-skeleton');
+  }
+
+  // 2. Immediately set cookie and localStorage so every navigation and click carries the chosen language
   document.cookie = `learnloop_lang=${lang};path=/;max-age=2592000;SameSite=Lax`;
   try {
     localStorage.setItem('learnloop_lang', lang);
   } catch (e) { }
 
-  // 2. Navigate via /set_language to immediately render ALL page contents in the chosen language in 1 click
+  // 3. Navigate via /set_language to immediately render ALL page contents in the chosen language in 1 click
   window.location.href = `/set_language/${lang}`;
 }
 
@@ -504,12 +706,25 @@ function openVideoModal(title, url, options = {}) {
 
   const rawUrl = (url || '#').trim();
   const embedUrl = toYouTubeNoCookieEmbedUrl(rawUrl);
+  const dialog = document.getElementById('video-player-modal-dialog');
+  const modalSkeleton = document.getElementById('video-modal-skeleton');
+
+  if (dialog) {
+    dialog.classList.remove('modal-dialog-animate');
+    void dialog.offsetWidth;
+    dialog.classList.add('modal-dialog-animate');
+  }
 
   if (embedUrl) {
+    if (modalSkeleton) modalSkeleton.classList.remove('hidden');
+    iframe.onload = () => {
+      if (modalSkeleton) modalSkeleton.classList.add('hidden');
+    };
     iframe.src = embedUrl;
     iframe.classList.remove('hidden');
     if (fallbackEl) fallbackEl.classList.add('hidden');
   } else {
+    if (modalSkeleton) modalSkeleton.classList.add('hidden');
     iframe.src = '';
     iframe.classList.add('hidden');
     if (fallbackEl) fallbackEl.classList.remove('hidden');

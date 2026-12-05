@@ -720,5 +720,118 @@ def test_katex_setup_and_clean_math_list_rendering(client):
         assert b"addEventListener('toggle'" in resp.data
 
 
+def test_quiz_progress_bar_and_confetti_threshold(client):
+    """Verify sleek animated quiz progress bar and >=80% celebration confetti + Topic Mastered badge."""
+    client.post('/login', data={'email': 'student1@demo.test', 'password': 'learnloop123'})
+
+    with app.app_context():
+        topic = Topic.query.first()
+        tid = topic.id
+        qs = Question.query.filter_by(topic_id=tid).limit(10).all()
+        assert len(qs) >= 5
+        correct_payload = {f'q_{q.id}': q.correct_option for q in qs}
+        wrong_payload = {
+            f'q_{q.id}': next(opt for opt in ('A', 'B', 'C', 'D') if opt != q.correct_option)
+            for q in qs
+        }
+
+    # 1. Quiz taking page renders 8px pill track, gradient bar, smooth CSS transition, and % label
+    res_take = client.get(f'/quiz/{tid}')
+    assert res_take.status_code == 200
+    assert b'quiz-progress-container' in res_take.data
+    assert b'quiz-progress-pct' in res_take.data
+    assert b'height: 8px;' in res_take.data
+    assert b'transition: width 0.35s ease;' in res_take.data
+    assert b'#1b4332' in res_take.data and b'#d4af37' in res_take.data
+
+    # 2. Scoring < 80% (0%) omits Topic Mastered! badge and keeps finalScore < 80 guard
+    res_low = client.post(f'/quiz/{tid}/submit', data=wrong_payload)
+    assert res_low.status_code == 200
+    assert b'Topic Mastered!' not in res_low.data
+    assert b'data-score="0' in res_low.data
+
+    # 3. Scoring >= 80% (100%) shows Topic Mastered! badge and loads canvas-confetti CDN with brand colors
+    res_high = client.post(f'/quiz/{tid}/submit', data=correct_payload)
+    assert res_high.status_code == 200
+    assert b'Topic Mastered!' in res_high.data
+    assert b'canvas-confetti' in res_high.data
+    assert b"['#1b4332', '#2d6a4f', '#d4af37', '#f4d35e']" in res_high.data
+    assert b'data-score="100' in res_high.data
+
+
+def test_micro_interactions_and_skeleton_loaders(client):
+    """Verify card hover lift, tactile press CSS, modalFadeIn, warm shimmer skeletons, and reduced-motion rules."""
+    res_css = client.get('/static/style.css')
+    assert res_css.status_code == 200
+    for token in (
+        b'translateY(-3px)',
+        b'scale(0.98)',
+        b'@keyframes modalFadeIn',
+        b'@keyframes shimmer',
+        b'.skeleton-card',
+        b'.skeleton-line',
+        b'prefers-reduced-motion: reduce',
+    ):
+        assert token in res_css.data
+
+    res_js = client.get('/static/script.js')
+    assert res_js.status_code == 200
+    assert b'skeleton-card' in res_js.data
+    assert b'skeleton-line' in res_js.data
+    assert b'showSectionSkeleton' in res_js.data
+    assert b'modal-dialog-animate' in res_js.data
+
+    client.post('/login', data={'email': 'student1@demo.test', 'password': 'learnloop123'})
+    for path, marker in (
+        ('/topics', b'modal-dialog-animate'),
+        ('/dashboard', b'global-page-skeleton'),
+        ('/resources', b'resources-skeleton-grid'),
+        ('/resource/1', b'notes-skeleton-loader'),
+        ('/quiz/1', b'quiz-skeleton-loader'),
+    ):
+        resp = client.get(path)
+        assert resp.status_code == 200
+        assert marker in resp.data
+
+
+def test_global_loading_animations_system(client):
+    """Verify global 3px top loader, .btn-spinner CSS, pageshow reset, submit listener, and fetch wrapper."""
+    res_css = client.get('/static/style.css')
+    assert res_css.status_code == 200
+    for token in (
+        b'#global-top-loader',
+        b'height: 3px;',
+        b'z-index: 9999;',
+        b'linear-gradient(90deg, #1b4332, #d4af37)',
+        b'.btn-spinner',
+        b'@keyframes btnSpin',
+    ):
+        assert token in res_css.data
+
+    res_js = client.get('/static/script.js')
+    assert res_js.status_code == 200
+    for token in (
+        b'window.LearnloopLoader',
+        b'beforeunload',
+        b'pageshow',
+        b'restoreLoadingButtons',
+        b'hookGlobalFetch',
+        b'Submitting...',
+        b'Loading...',
+    ):
+        assert token in res_js.data
+
+    for public_path in ('/', '/login'):
+        resp = client.get(public_path)
+        assert resp.status_code == 200
+        assert b'id="global-top-loader"' in resp.data
+
+    client.post('/login', data={'email': 'student1@demo.test', 'password': 'learnloop123'})
+    for auth_path in ('/topics', '/resources', '/resource/1', '/quiz/1', '/dashboard'):
+        resp = client.get(auth_path)
+        assert resp.status_code == 200
+        assert b'id="global-top-loader"' in resp.data
+
+
 
 
