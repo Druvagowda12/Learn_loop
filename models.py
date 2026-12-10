@@ -116,6 +116,14 @@ class Question(BaseModel):
     diagram_svg = db.Column(db.Text, nullable=True)
 
     @property
+    def svg_diagram(self):
+        return self.diagram_svg
+
+    @svg_diagram.setter
+    def svg_diagram(self, value):
+        self.diagram_svg = value
+
+    @property
     def correct_index(self) -> int:
         mapping = {'A': 0, 'B': 1, 'C': 2, 'D': 3}
         return mapping.get((self.correct_option or 'A').strip().upper(), 0)
@@ -165,6 +173,7 @@ class Question(BaseModel):
             'subtopic': subtopic,
             'correct_index': self.correct_index,
             'diagram_svg': self.diagram_svg,
+            'svg_diagram': self.diagram_svg,
         }
         if include_answer:
             data['correct_option'] = self.correct_option
@@ -401,3 +410,19 @@ class ChatLog(BaseModel):
     query_text = db.Column(db.Text, nullable=False)
     matched = db.Column(db.Boolean, default=False, nullable=False)
     created_at = db.Column(db.DateTime, default=utc_now, nullable=False)
+
+
+class SeenQuestion(BaseModel):
+    __tablename__ = 'seen_questions'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    topic_id = db.Column(db.Integer, db.ForeignKey('topics.id', ondelete='CASCADE'), nullable=False, index=True)
+    mastery_band = db.Column(db.String(20), nullable=False, default='Beginner')
+    question_hash = db.Column(db.String(64), nullable=False, index=True)
+    question_text = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=utc_now, nullable=False)
+
+    __table_args__ = (
+        db.Index('ix_seen_user_topic_hash', 'user_id', 'topic_id', 'question_hash'),
+    )

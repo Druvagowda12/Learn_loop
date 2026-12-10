@@ -49,15 +49,16 @@ from models import (
     db, User, Subject, Topic, Question,
     Attempt, AttemptAnswer, TopicProgress,
     Resource, ResourceView, ChatLog, utc_now,
-    QuizAttempt, LessonProgress, Certificate
+    QuizAttempt, LessonProgress, Certificate, SeenQuestion
 )
 
 from engine import (
     compute_attempt_score, topic_mastery,
-    next_difficulty, recommend, get_mastery_band
+    next_difficulty, recommend, get_mastery_band, get_quiz_mastery_band
 )
 
 from chatbot import answer_query
+from quiz_generator import generate_band_linked_quiz
 from seed import seed_database
 
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -1041,36 +1042,29 @@ def take_quiz(topic_id):
         diff_mix_label = f"Fixed Tier: {active_tier.capitalize()}"
     else:
         active_tier = None
-        # Compute next difficulty mix using rule-based engine (total 10 questions)
-        diff_mix = next_difficulty(current_mastery, last_score)
+        # Compute student's topic mastery band from engine.py ('Beginner', 'Intermediate', or 'Mastered')
+        user_attempts = Attempt.query.filter_by(user_id=user_id, topic_id=topic_id)\
+                                     .order_by(Attempt.taken_at.asc()).all()
+        if user_attempts:
+            mastery_pct = topic_mastery(user_attempts).get('mastery_pct', 0.0)
+        elif progress:
+            mastery_pct = float(progress.mastery_pct or 0.0)
+        else:
+            mastery_pct = 0.0
 
-        easy_pool = Question.query.filter_by(topic_id=topic_id, difficulty='easy').all()
-        med_pool = Question.query.filter_by(topic_id=topic_id, difficulty='medium').all()
-        hard_pool = Question.query.filter_by(topic_id=topic_id, difficulty='hard').all()
+        mastery_band = get_quiz_mastery_band(mastery_pct)
+        selected_questions = generate_band_linked_quiz(
+            user_id=user_id,
+            topic_id=topic_id,
+            mastery_band=mastery_band,
+            lang=user_lang,
+            count=10,
+        )
 
-        easy_unseen = [q for q in easy_pool if q.id not in seen_ids]
-        med_unseen = [q for q in med_pool if q.id not in seen_ids]
-        hard_unseen = [q for q in hard_pool if q.id not in seen_ids]
-
-        # Reset cycle if any pool doesn't have enough unseen questions
-        if len(easy_unseen) < diff_mix['easy'] or len(med_unseen) < diff_mix['medium'] or len(hard_unseen) < diff_mix['hard']:
-            seen_ids = set()
-            easy_unseen = list(easy_pool)
-            med_unseen = list(med_pool)
-            hard_unseen = list(hard_pool)
-
-        selected_questions = []
-        selected_questions.extend(random.sample(easy_unseen, min(diff_mix['easy'], len(easy_unseen))))
-        selected_questions.extend(random.sample(med_unseen, min(diff_mix['medium'], len(med_unseen))))
-        selected_questions.extend(random.sample(hard_unseen, min(diff_mix['hard'], len(hard_unseen))))
-
-        if len(selected_questions) < 10:
-            all_pool = Question.query.filter_by(topic_id=topic_id).all()
-            remaining = [q for q in all_pool if q not in selected_questions]
-            needed = 10 - len(selected_questions)
-            selected_questions.extend(random.sample(remaining, min(needed, len(remaining))))
-
-        diff_mix_label = f"{diff_mix['easy']} easy, {diff_mix['medium']} medium, {diff_mix['hard']} hard"
+        easy_c = sum(1 for q in selected_questions if q.difficulty == 'easy')
+        med_c = sum(1 for q in selected_questions if q.difficulty == 'medium')
+        hard_c = sum(1 for q in selected_questions if q.difficulty == 'hard')
+        diff_mix_label = f"{mastery_band} Band ({easy_c} easy, {med_c} medium, {hard_c} hard)"
 
     # Record seen questions in session
     for q in selected_questions:

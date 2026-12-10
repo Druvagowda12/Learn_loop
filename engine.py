@@ -42,6 +42,22 @@ def get_mastery_band(score_pct: float) -> str:
         return 'High'
 
 
+def get_quiz_mastery_band(mastery_pct: float) -> str:
+    """
+    Maps a topic mastery percentage (0-100) to the AI quiz generator mastery band:
+      - 0-49%: 'Beginner'
+      - 50-79%: 'Intermediate'
+      - 80-100%: 'Mastered'
+    """
+    pct = float(mastery_pct or 0.0)
+    if pct < 50.0:
+        return 'Beginner'
+    elif pct < 80.0:
+        return 'Intermediate'
+    else:
+        return 'Mastered'
+
+
 def topic_mastery(attempts: List[Any]) -> Dict[str, Any]:
     """
     Calculates weighted average of up to 3 most recent attempts.

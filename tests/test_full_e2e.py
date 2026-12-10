@@ -629,7 +629,7 @@ def test_grounded_svg_diagrams_in_notes_and_quizzes(client):
         assert b'<svg' in res_note.data
 
     # Quiz view renders white diagram card above question when questions have diagram_svg
-    res_quiz = client.get(f'/quiz/{ohm_tid}')
+    res_quiz = client.get(f'/quiz/{ohm_tid}?difficulty=medium')
     assert res_quiz.status_code == 200
     assert b'quiz-diagram-card' in res_quiz.data
     assert b'<svg' in res_quiz.data

@@ -86,24 +86,132 @@ function setChatLanguage(lang) {
 }
 
 // ----------------------------------------------------------------------------
-// Clean Markdown Formatter for Chat Messages
+// Clean Markdown Formatter for Chat Messages & Quiz Code Blocks
 // ----------------------------------------------------------------------------
-function formatMarkdown(text) {
-  if (!text) return '';
-  let safe = text
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
+function escapeHtmlChars(str) {
+  return String(str || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
 
-  // Code blocks: ```c ... ```
+function formatSingleLineCode(rawCode) {
+  const code = String(rawCode || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  if (!code || code.includes('\n')) return code;
+
+  // Only auto-expand C-like single-line snippets containing braces, semicolons, or #include
+  if (!/(#include\s*<|;|[{}\n])/.test(code)) return code;
+
+  // Protect for(...) semicolons and string literals
+  const protectedTokens = [];
+  let work = code.replace(/"(?:\\.|[^"\\])*"/g, m => {
+    protectedTokens.push(m);
+    return `__STR_${protectedTokens.length - 1}__`;
+  });
+  work = work.replace(/\bfor\s*\(([^)]*)\)/g, (m, inner) => {
+    protectedTokens.push(`for (${inner.replace(/\s+/g, ' ').trim()})`);
+    return `__FOR_${protectedTokens.length - 1}__`;
+  });
+
+  work = work
+    .replace(/(#include\s*(?:<[^>]+>|"[^"]+"))\s*/g, '$1\n')
+    .replace(/\{\s*/g, '{\n')
+    .replace(/\s*\}/g, '\n}\n')
+    .replace(/;\s*/g, ';\n');
+
+  protectedTokens.forEach((tok, idx) => {
+    work = work.replace(`__FOR_${idx}__`, tok).replace(`__STR_${idx}__`, tok);
+  });
+
+  let indent = 0;
+  const formattedLines = [];
+  work.split('\n').forEach(rawLine => {
+    const line = rawLine.trim();
+    if (!line) return;
+    if (line.startsWith('}')) indent = Math.max(0, indent - 1);
+    formattedLines.push('    '.repeat(indent) + line);
+    if (line.endsWith('{')) indent += 1;
+  });
+
+  return formattedLines.join('\n');
+}
+
+window.copyChatCode = function (btn) {
+  const wrapper = btn ? btn.closest('.chat-code-wrapper') : null;
+  const codeEl = wrapper ? wrapper.querySelector('.chat-code-box code') : null;
+  if (!codeEl) return;
+  const textToCopy = codeEl.textContent || '';
+  const showCopied = () => {
+    const prev = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => { btn.textContent = prev || 'Copy'; }, 1500);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(textToCopy).then(showCopied).catch(() => showCopied());
+  } else {
+    showCopied();
+  }
+};
+
+window.formatQuizTextWithCode = function (rawText) {
+  if (!rawText) return '';
+  let text = String(rawText).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+  const codePlaceholders = [];
+  text = text.replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (match, lang, code) => {
+    const formatted = formatSingleLineCode(code);
+    const escaped = escapeHtmlChars(formatted);
+    codePlaceholders.push(`<pre class="quiz-code-box"><code>${escaped}</code></pre>`);
+    return `__QUIZ_CODE_${codePlaceholders.length - 1}__`;
+  });
+
+  const mathPlaceholders = [];
+  text = text.replace(/\$\$([\s\S]*?)\$\$/g, (match, expr) => {
+    mathPlaceholders.push(`$$${escapeHtmlChars(expr)}$$`);
+    return `__QUIZ_MATH_${mathPlaceholders.length - 1}__`;
+  });
+  text = text.replace(/(^|[^\\])\$([^\n$]+?)\$/g, (match, prefix, expr) => {
+    mathPlaceholders.push(`$${escapeHtmlChars(expr)}$`);
+    return `${prefix}__QUIZ_MATH_${mathPlaceholders.length - 1}__`;
+  });
+
+  text = escapeHtmlChars(text);
+  text = text.replace(/`([^`\n]+)`/g, '<code class="chat-inline-code">$1</code>');
+  text = text.replace(/\n/g, '<br>');
+
+  mathPlaceholders.forEach((mHtml, idx) => {
+    text = text.replace(`__QUIZ_MATH_${idx}__`, mHtml);
+  });
+  codePlaceholders.forEach((cHtml, idx) => {
+    text = text.replace(`__QUIZ_CODE_${idx}__`, cHtml);
+  });
+
+  return text;
+};
+
+function formatMarkdown(text) {
+  if (!text) return '';
+  let safe = String(text).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+  // Code blocks: ```lang ... ```
   const codePlaceholders = [];
   safe = safe.replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (match, lang, code) => {
-    const htmlBlock = `<pre class="bg-[#10222c] text-emerald-300 p-2.5 rounded-xl my-2 overflow-x-auto text-[11px] font-mono leading-relaxed border border-[#213947] whitespace-pre"><code>${code.trim()}</code></pre>`;
+    const langLabel = escapeHtmlChars((lang || 'code').trim() || 'code');
+    const formatted = formatSingleLineCode(code);
+    const escaped = escapeHtmlChars(formatted);
+    const htmlBlock =
+      `<div class="chat-code-wrapper">` +
+        `<div class="chat-code-header">` +
+          `<span>${langLabel}</span>` +
+          `<button type="button" class="chat-copy-btn" onclick="copyChatCode(this)">Copy</button>` +
+        `</div>` +
+        `<pre class="chat-code-box"><code>${escaped}</code></pre>` +
+      `</div>`;
     codePlaceholders.push(htmlBlock);
     return `__CHAT_CODE_${codePlaceholders.length - 1}__`;
   });
+
+  safe = escapeHtmlChars(safe);
 
   // Protect Display Math $$...$$ and Inline Math $...$ for KaTeX auto-render
   const mathPlaceholders = [];
@@ -117,7 +225,7 @@ function formatMarkdown(text) {
   });
 
   // Inline code: `code`
-  safe = safe.replace(/`([^`]+)`/g, '<code class="bg-[#ede6da] text-[#10222c] px-1 py-0.5 rounded font-mono text-[11px] mx-0.5">$1</code>');
+  safe = safe.replace(/`([^`]+)`/g, '<code class="chat-inline-code">$1</code>');
 
   // Bold: **text**
   safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-bold text-[#10222c]">$1</strong>');

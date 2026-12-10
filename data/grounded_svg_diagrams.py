@@ -10,8 +10,9 @@ Every SVG uses crisp dark strokes (#1e293b), standard engineering symbols
 and responsive viewBox sizing for white figure cards.
 """
 
+import html
 import re
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
 STROKE = "#1e293b"
 ACCENT = "#1a6b5f"
@@ -1065,4 +1066,215 @@ def attach_svg_to_note_markdown(md_text: Optional[str], svg_html: Optional[str])
         return md_text[:pos] + f"\n\n{svg_html}\n" + md_text[pos:]
 
     return md_text.rstrip() + f"\n\n{svg_html}\n"
+
+
+# -----------------------------------------------------------------------------
+# Parameterized Quiz SVG Builders (420x200) for AI-Generated Questions
+# -----------------------------------------------------------------------------
+def _esc(val: Any, default: str = "") -> str:
+    txt = str(val if val is not None else default).strip()
+    return html.escape(txt or default, quote=True)
+
+
+def render_voltage_divider_svg(vin: str = "12V", r1: str = "4Ω", r2: str = "8Ω") -> str:
+    """Renders a 420x200 voltage divider schematic with Vin, R1, R2, and Vout tap."""
+    v_lbl = _esc(vin, "12V")
+    r1_lbl = _esc(r1, "4Ω")
+    r2_lbl = _esc(r2, "8Ω")
+    body = (
+        _text(210, 20, f"Voltage Divider ({v_lbl}, R1={r1_lbl}, R2={r2_lbl})", size=12, fill=ACCENT)
+        + _dc_source_v(80, 45, 165, v_lbl, plus_top=True, label_dx=-22, anchor="end")
+        + f'<line x1="80" y1="45" x2="130" y2="45" stroke="{STROKE}" stroke-width="2"/>'
+        + _resistor_h(130, 45, 250, f"R1 = {r1_lbl}", label_dy=-12)
+        + f'<line x1="250" y1="45" x2="290" y2="45" stroke="{STROKE}" stroke-width="2"/>'
+        + _resistor_v(290, 45, 165, f"R2 = {r2_lbl}", label_dx=14, anchor="start")
+        + f'<line x1="80" y1="165" x2="290" y2="165" stroke="{STROKE}" stroke-width="2"/>'
+        + _node(290, 45, 4, ACCENT)
+        + f'<line x1="290" y1="45" x2="365" y2="45" stroke="{ACCENT}" stroke-width="2"/>'
+        + _node(365, 45, 4, ACCENT)
+        + _text(375, 49, "Vout", size=12, anchor="start", fill=ACCENT)
+        + _ground(185, 165)
+    )
+    return _wrap(420, 200, f"Voltage divider circuit with {v_lbl}, R1={r1_lbl}, R2={r2_lbl}", body)
+
+
+def render_series_parallel_svg(
+    vin: str = "24V", r1: str = "6Ω", r2: str = "12Ω", r3: str = "4Ω"
+) -> str:
+    """Renders a 420x200 series-parallel resistor circuit (R1 in series with R2 || R3)."""
+    v_lbl = _esc(vin, "24V")
+    r1_lbl = _esc(r1, "6Ω")
+    r2_lbl = _esc(r2, "12Ω")
+    r3_lbl = _esc(r3, "4Ω")
+    body = (
+        _text(210, 20, f"Series-Parallel Network ({v_lbl})", size=12, fill=ACCENT)
+        + _dc_source_v(70, 45, 170, v_lbl, plus_top=True, label_dx=-22, anchor="end")
+        + f'<line x1="70" y1="45" x2="115" y2="45" stroke="{STROKE}" stroke-width="2"/>'
+        + _resistor_h(115, 45, 225, f"R1 = {r1_lbl}", label_dy=-12)
+        + f'<line x1="225" y1="45" x2="345" y2="45" stroke="{STROKE}" stroke-width="2"/>'
+        + _node(255, 45, 4, ACCENT)
+        + _resistor_v(255, 45, 170, f"R2={r2_lbl}", label_dx=-14, anchor="end")
+        + _resistor_v(345, 45, 170, f"R3={r3_lbl}", label_dx=14, anchor="start")
+        + f'<line x1="70" y1="170" x2="345" y2="170" stroke="{STROKE}" stroke-width="2"/>'
+        + _node(255, 170, 4, ACCENT)
+    )
+    return _wrap(420, 200, f"Series-parallel circuit with {v_lbl}, R1={r1_lbl}, R2={r2_lbl}, R3={r3_lbl}", body)
+
+
+def render_two_loop_mesh_svg(
+    v1: str = "20V", v2: str = "10V", r1: str = "4Ω", r2: str = "6Ω", r3: str = "2Ω"
+) -> str:
+    """Renders a 420x200 two-mesh planar circuit with V1, V2, R1, shared R2, and R3."""
+    v1_lbl = _esc(v1, "20V")
+    v2_lbl = _esc(v2, "10V")
+    r1_lbl = _esc(r1, "4Ω")
+    r2_lbl = _esc(r2, "6Ω")
+    r3_lbl = _esc(r3, "2Ω")
+    body = (
+        _text(210, 20, "Two-Loop Mesh Circuit", size=12, fill=ACCENT)
+        + _dc_source_v(75, 45, 170, v1_lbl, plus_top=True, label_dx=-22, anchor="end")
+        + f'<line x1="75" y1="45" x2="105" y2="45" stroke="{STROKE}" stroke-width="2"/>'
+        + _resistor_h(105, 45, 210, f"R1={r1_lbl}", label_dy=-12)
+        + _node(210, 45, 4, ACCENT)
+        + _resistor_v(210, 45, 170, f"R2={r2_lbl}", label_dx=14, anchor="start")
+        + _resistor_h(210, 45, 315, f"R3={r3_lbl}", label_dy=-12)
+        + f'<line x1="315" y1="45" x2="345" y2="45" stroke="{STROKE}" stroke-width="2"/>'
+        + _dc_source_v(345, 45, 170, v2_lbl, plus_top=True, label_dx=22, anchor="start")
+        + f'<line x1="75" y1="170" x2="345" y2="170" stroke="{STROKE}" stroke-width="2"/>'
+        + _node(210, 170, 4, ACCENT)
+        + f'<path d="M 125 112 A 22 22 0 1 1 155 128" fill="none" stroke="{ACCENT}" stroke-width="1.8" marker-end="url(#ll-arrow)"/>'
+        + _text(142, 114, "I1", size=12, fill=ACCENT)
+        + f'<path d="M 272 112 A 22 22 0 1 1 302 128" fill="none" stroke="{BLUE}" stroke-width="1.8" marker-end="url(#ll-arrow-dark)"/>'
+        + _text(289, 114, "I2", size=12, fill=BLUE)
+    )
+    return _wrap(420, 200, f"Two-loop mesh circuit with {v1_lbl}, {v2_lbl}", body)
+
+
+def _draw_gate_by_name(gate_name: str, x: float, y: float) -> str:
+    g = (gate_name or "AND").strip().upper()
+    if g == "NAND":
+        return _gate_and(x, y, nand=True, label="NAND")
+    if g == "OR":
+        return _gate_or(x, y, label="OR")
+    if g == "NOR":
+        return _gate_or(x, y, nor=True, label="NOR")
+    if g == "XOR":
+        return _gate_or(x, y, xor=True, label="XOR")
+    return _gate_and(x, y, label="AND")
+
+
+def render_two_stage_gate_svg(
+    gate1: str = "AND", gate2: str = "OR", inputs: Optional[List[str]] = None
+) -> str:
+    """Renders a 420x200 two-stage digital logic gate schematic (AND, OR, NAND, NOR, XOR)."""
+    g1 = _esc((gate1 or "AND").upper(), "AND")
+    g2 = _esc((gate2 or "OR").upper(), "OR")
+    in_list = list(inputs) if isinstance(inputs, (list, tuple)) and len(inputs) >= 2 else ["A", "B", "C"]
+    a_lbl = _esc(in_list[0], "A")
+    b_lbl = _esc(in_list[1], "B")
+    c_lbl = _esc(in_list[2] if len(in_list) >= 3 else "C", "C")
+
+    g1_out_x = 178 if g1 in ("NAND", "NOR") else 170
+    g2_out_x = 328 if g2 in ("NAND", "NOR") else 320
+
+    body = (
+        _text(210, 20, f"Two-Stage Logic ({g1} → {g2})", size=12, fill=ACCENT)
+        + _text(42, 63, a_lbl, size=12)
+        + f'<line x1="56" y1="59" x2="122" y2="59" stroke="{STROKE}" stroke-width="2"/>'
+        + _text(42, 85, b_lbl, size=12)
+        + f'<line x1="56" y1="81" x2="122" y2="81" stroke="{STROKE}" stroke-width="2"/>'
+        + _draw_gate_by_name(g1, 122, 53)
+        + f'<line x1="{g1_out_x}" y1="70" x2="225" y2="70" stroke="{STROKE}" stroke-width="2"/>'
+        + f'<line x1="225" y1="70" x2="225" y2="104" stroke="{STROKE}" stroke-width="2"/>'
+        + f'<line x1="225" y1="104" x2="272" y2="104" stroke="{STROKE}" stroke-width="2"/>'
+        + _text(42, 130, c_lbl, size=12)
+        + f'<line x1="56" y1="126" x2="272" y2="126" stroke="{STROKE}" stroke-width="2"/>'
+        + _draw_gate_by_name(g2, 272, 98)
+        + f'<line x1="{g2_out_x}" y1="115" x2="372" y2="115" stroke="{ACCENT}" stroke-width="2"/>'
+        + _text(384, 119, "Y", size=13, anchor="start", fill=ACCENT)
+    )
+    return _wrap(420, 200, f"Two-stage {g1} to {g2} logic circuit", body)
+
+
+def render_mux_svg(size: str = "4:1", select_lines: Optional[List[str]] = None) -> str:
+    """Renders a 420x200 Multiplexer block (2:1, 4:1, 8:1) with data and select lines."""
+    sz = _esc(size, "4:1")
+    n_inputs = 8 if "8" in sz else (2 if "2" in sz else 4)
+    default_sel = ["S2", "S1", "S0"] if n_inputs == 8 else (["S0"] if n_inputs == 2 else ["S1", "S0"])
+    sel_list = [_esc(s) for s in select_lines] if isinstance(select_lines, (list, tuple)) and select_lines else default_sel
+
+    top_y, bot_y = 42, 152
+    step = (bot_y - top_y) / max(n_inputs - 1, 1)
+    in_lines = ""
+    for idx in range(n_inputs):
+        y = top_y + idx * step
+        in_lines += (
+            _text(105, y + 4, f"I{idx}", size=10 if n_inputs == 8 else 11, anchor="end")
+            + f'<line x1="112" y1="{y}" x2="165" y2="{y}" stroke="{STROKE}" stroke-width="1.8"/>'
+        )
+
+    sel_lines_svg = ""
+    sel_count = len(sel_list)
+    for idx, s_lbl in enumerate(sel_list):
+        sx = 195 + idx * (50 / max(sel_count, 1))
+        sel_lines_svg += (
+            f'<line x1="{sx}" y1="152" x2="{sx}" y2="176" stroke="{BLUE}" stroke-width="1.8"/>'
+            + _text(sx, 190, s_lbl, size=11, fill=BLUE)
+        )
+
+    body = (
+        _text(210, 22, f"{sz} Multiplexer (MUX)", size=12, fill=ACCENT)
+        + f'<polygon points="165,34 265,54 265,140 165,160" fill="#f8fafc" stroke="{STROKE}" stroke-width="2.2"/>'
+        + _text(215, 95, sz, size=14, fill=ACCENT)
+        + _text(215, 113, "MUX", size=12, fill=STROKE)
+        + in_lines
+        + sel_lines_svg
+        + f'<line x1="265" y1="97" x2="330" y2="97" stroke="{ACCENT}" stroke-width="2.2"/>'
+        + _text(340, 101, "Y", size=13, anchor="start", fill=ACCENT)
+    )
+    return _wrap(420, 200, f"{sz} Multiplexer diagram", body)
+
+
+def build_quiz_svg(diagram_type: Optional[str], params: Optional[Dict[str, Any]] = None) -> Optional[str]:
+    """Dispatches parameterized quiz SVG generation; returns None if unsupported."""
+    if not diagram_type or not isinstance(diagram_type, str):
+        return None
+    dtype = diagram_type.strip().lower()
+    cfg: Dict[str, Any] = params if isinstance(params, dict) else {}
+
+    if dtype == "voltage_divider":
+        return render_voltage_divider_svg(
+            vin=cfg.get("vin", "12V"),
+            r1=cfg.get("r1", "4Ω"),
+            r2=cfg.get("r2", "8Ω"),
+        )
+    if dtype == "series_parallel":
+        return render_series_parallel_svg(
+            vin=cfg.get("vin", "24V"),
+            r1=cfg.get("r1", "6Ω"),
+            r2=cfg.get("r2", "12Ω"),
+            r3=cfg.get("r3", "4Ω"),
+        )
+    if dtype == "two_loop_mesh":
+        return render_two_loop_mesh_svg(
+            v1=cfg.get("v1", "20V"),
+            v2=cfg.get("v2", "10V"),
+            r1=cfg.get("r1", "4Ω"),
+            r2=cfg.get("r2", "6Ω"),
+            r3=cfg.get("r3", "2Ω"),
+        )
+    if dtype == "two_stage_gate":
+        return render_two_stage_gate_svg(
+            gate1=cfg.get("gate1", "AND"),
+            gate2=cfg.get("gate2", "OR"),
+            inputs=cfg.get("inputs"),
+        )
+    if dtype == "mux":
+        return render_mux_svg(
+            size=cfg.get("size", "4:1"),
+            select_lines=cfg.get("select_lines"),
+        )
+
+    return None
+
 

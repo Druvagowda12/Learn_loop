@@ -831,3 +831,102 @@ details.solution-toggle[open] .solution-chevron-open {
   }
 }
 
+/* Quiz & AI Tutor Code Boxes */
+.quiz-code-box {
+  background-color: #1e293b;
+  color: #f8fafc;
+  border-radius: 8px;
+  border-left: 4px solid #0d9488;
+  padding: 14px 16px;
+  margin: 12px 0 16px 0;
+  overflow-x: auto;
+  white-space: pre;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  max-width: 100%;
+}
+
+.chat-code-wrapper {
+  margin: 8px 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #334155;
+  background-color: #1e293b;
+  max-width: 100%;
+}
+
+.chat-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  background-color: #0f172a;
+  border-bottom: 1px solid #334155;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #5eead4;
+}
+
+.chat-copy-btn {
+  font-size: 10px;
+  font-weight: 600;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 5px;
+  padding: 2px 8px;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.chat-copy-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.chat-code-box {
+  margin: 0;
+  padding: 10px 12px;
+  color: #f8fafc;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre;
+  max-width: 100%;
+}
+
+.chat-inline-code {
+  background-color: #ede6da;
+  color: #10222c;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.85em;
+  border: 1px solid #dcd3c4;
+}
+
+/* Parameterized & Grounded Quiz SVG Diagram Box */
+.quiz-diagram-box {
+  background-color: #ffffff;
+  border: 1px solid #e2dacd;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 12px 0 16px 0;
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.quiz-diagram-box svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+
+

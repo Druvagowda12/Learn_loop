@@ -199,7 +199,8 @@ Adaptive Quiz · {{ topic.name|localize }}
           <div class="flex items-start justify-between gap-2 mb-2">
             <span
               class="text-xs font-semibold {% if item.is_correct %}text-emerald-800{% else %}text-red-800{% endif %}">
-              {% if user_lang == 'kn' %}ಪ್ರಶ್ನೆ{% elif user_lang == 'hi' %}प्रश्न{% else %}Question{% endif %} {{ loop.index }}: {{ item.text }}
+              {% if user_lang == 'kn' %}ಪ್ರಶ್ನೆ{% elif user_lang == 'hi' %}प्रश्न{% else %}Question{% endif %} {{ loop.index }}:
+              <span class="quiz-review-text" data-raw="{{ item.text }}">{{ item.text }}</span>
             </span>
             <span
               class="px-2 py-0.5 rounded text-[10px] font-bold {% if item.is_correct %}badge-high{% else %}badge-low{% endif %}">
@@ -220,7 +221,8 @@ Adaptive Quiz · {{ topic.name|localize }}
             </div>
             {% endif %}
             <div class="pt-1.5 text-gray-600 italic border-t border-black/5 mt-1">
-              <strong>{% if user_lang == 'kn' %}ವಿವರಣೆ:{% elif user_lang == 'hi' %}व्याख्या:{% else %}Explanation:{% endif %}</strong> {{ item.explanation }}
+              <strong>{% if user_lang == 'kn' %}ವಿವರಣೆ:{% elif user_lang == 'hi' %}व्याख्या:{% else %}Explanation:{% endif %}</strong>
+              <span class="quiz-review-explanation not-italic" data-raw="{{ item.explanation }}">{{ item.explanation }}</span>
             </div>
           </div>
         </div>
@@ -368,12 +370,6 @@ Adaptive Quiz · {{ topic.name|localize }}
                 {% if user_lang == 'kn' %}{{ q.subtopic_kn or q.subtopic }}{% elif user_lang == 'hi' %}{{ q.subtopic_hi or q.subtopic }}{% else %}{{ q.subtopic }}{% endif %}
               </span>
             </span>
-            {% if q.diagram_svg %}
-            <div class="quiz-diagram-card my-3 flex justify-center overflow-x-auto shadow-xs"
-                 style="background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; max-width: 100%;">
-              {{ q.diagram_svg | safe }}
-            </div>
-            {% endif %}
             <h2 class="text-base sm:text-lg font-medium text-[#10222c] mt-1.5 leading-relaxed">
               <span class="q-num">{{ loop.index }}. </span>
               <span class="question-text"
@@ -391,6 +387,12 @@ Adaptive Quiz · {{ topic.name|localize }}
             {{ q.difficulty|localize }}
           </span>
         </div>
+
+        {% if q.svg_diagram or q.diagram_svg %}
+        <div class="quiz-diagram-box quiz-diagram-card">
+          {{ (q.svg_diagram or q.diagram_svg) | safe }}
+        </div>
+        {% endif %}
 
         <!-- 4 Options (A through D) with shuffled presentation order -->
         <div class="space-y-2.5">
@@ -578,9 +580,25 @@ Adaptive Quiz · {{ topic.name|localize }}
   let currentLang = '{{ user_lang or "en" }}';
   const answeredMap = {};
 
+  function renderQuizCodeBlocks(lang) {
+    if (typeof window.formatQuizTextWithCode !== 'function') return;
+    document.querySelectorAll('.question-text').forEach(el => {
+      const raw = (lang && el.dataset[lang]) ? el.dataset[lang] : (el.dataset[currentLang] || el.textContent);
+      el.innerHTML = window.formatQuizTextWithCode(raw);
+    });
+    document.querySelectorAll('.quiz-review-text, .quiz-review-explanation').forEach(el => {
+      const raw = el.dataset.raw !== undefined ? el.dataset.raw : el.textContent;
+      el.innerHTML = window.formatQuizTextWithCode(raw);
+    });
+    if (typeof window.renderLearnloopMath === 'function') {
+      window.renderLearnloopMath(document.getElementById('quiz-form') || document.body);
+    }
+  }
+
   function initQuiz() {
     const cards = document.querySelectorAll('.quiz-question-card');
     totalQuestions = cards.length;
+    renderQuizCodeBlocks(currentLang);
     updateProgressUI();
   }
 
@@ -660,10 +678,8 @@ Adaptive Quiz · {{ topic.name|localize }}
       btn.classList.toggle('text-gray-600', !isActive);
     });
 
-    // 2. Update question text and subtopic
-    document.querySelectorAll('.question-text').forEach(el => {
-      if (el.dataset[lang]) el.textContent = el.dataset[lang];
-    });
+    // 2. Update question text and subtopic (preserving code boxes & math)
+    renderQuizCodeBlocks(lang);
     document.querySelectorAll('.subtopic-text').forEach(el => {
       if (el.dataset[lang]) el.textContent = el.dataset[lang];
     });
