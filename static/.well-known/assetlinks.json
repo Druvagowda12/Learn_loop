@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.onrender.learn_loop_myk4.twa",
+      "sha256_cert_fingerprints": [
+        "3D:1C:4A:88:17:DE:FC:A1:98:F3:EA:C3:9B:CF:E0:19:9B:BE:4E:69:42:13:24:6F:8A:CC:F2:EA:4B:69:A8:09"
+      ]
+    }
+  }
+]

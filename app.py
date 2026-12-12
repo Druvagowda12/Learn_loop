@@ -2003,6 +2003,17 @@ def service_worker():
     return send_from_directory(os.path.join(app.root_path, 'static'), 'sw.js', mimetype='application/javascript')
 
 
+@app.route('/.well-known/assetlinks.json')
+def asset_links():
+    resp = send_from_directory(
+        os.path.join(app.root_path, 'static', '.well-known'),
+        'assetlinks.json',
+        mimetype='application/json'
+    )
+    resp.headers['Cache-Control'] = 'public, max-age=3600'
+    return resp
+
+
 # -----------------------------------------------------------------------------
 # Multilingual AI-Integrated Chatbot JSON API
 # -----------------------------------------------------------------------------
