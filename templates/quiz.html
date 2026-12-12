@@ -27,6 +27,12 @@ Adaptive Quiz · {{ topic.name|localize }}
             <span class="eyebrow">{{ topic.subject.name|localize }}</span>
             <span class="text-gray-300">•</span>
             <span class="text-xs text-gray-500 font-medium">{{ topic.name|localize }}</span>
+            {% if preferred_style %}
+            <span id="quiz-learning-style-badge"
+              class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#fbf8f1] text-[#1b4332] border border-[#d4af37]/60">
+              <span>Learning Style: {{ preferred_style.modality }}</span>
+            </span>
+            {% endif %}
             {% if (score_pct|default(0)|float) >= 80 %}
             <span id="topic-mastered-badge"
               class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold tracking-wide bg-[#1b4332] text-[#f4d35e] border border-[#d4af37] shadow-xs">
@@ -83,6 +89,11 @@ Adaptive Quiz · {{ topic.name|localize }}
           ಕಡಿಮೆ ಅಂಕಗಳು ಕೇವಲ ಪರಿಷ್ಕರಿಸಬೇಕಾದ ನಿರ್ದಿಷ್ಟ ತಾಂತ್ರಿಕ ಪರಿಕಲ್ಪನೆಗಳನ್ನು ಗುರುತಿಸುತ್ತವೆ. ಕೆಳಗಿನ ಕನ್ನಡ ಟಿಪ್ಪಣಿಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.
           {% else %}
           A lower score simply reveals specific concept gaps to review first. It does not reflect academic standing. Review the study resources below before retrying.
+          {% endif %}
+          {% if preferred_style and (score_pct|default(0)|float) < 80 %}
+          <div id="quiz-style-remediation" class="mt-2 pt-2 border-t border-[#e2dacd] text-[#1b4332] font-medium">
+            <strong>Personalized Remediation ({{ preferred_style.modality }}):</strong> {{ preferred_style.remediation_action }}
+          </div>
           {% endif %}
         </div>
       </div>

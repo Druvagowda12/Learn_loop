@@ -41,9 +41,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Kannada:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 
-  <!-- Favicon -->
+  <!-- Favicon & PWA Manifest -->
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
   <link rel="alternate icon" href="/favicon.ico">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <meta name="theme-color" content="#0d9488">
+  <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 
   <!-- Custom CSS -->
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
@@ -99,8 +102,18 @@
           {% endif %}
         </nav>
 
-        <!-- Right Side: Language Switcher, Auth Controls & Hamburger Toggle -->
+        <!-- Right Side: Language Switcher, Install App, Auth Controls & Hamburger Toggle -->
         <div class="flex items-center gap-2 sm:gap-3">
+          <!-- One-Tap PWA Install Button (revealed on beforeinstallprompt) -->
+          <button type="button" id="pwa-install-btn"
+            class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white text-xs font-semibold shadow-sm border border-white/15 transition-colors"
+            title="Install LearnLoop App">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+            </svg>
+            <span>Install App</span>
+          </button>
+
           <!-- Smooth Language Switcher -->
           <div class="flex items-center bg-white/10 rounded-xl p-1 border border-white/15 text-xs shadow-inner">
             <button type="button" onclick="switchLanguage('en')" class="lang-btn px-2 sm:px-2.5 py-1 rounded-lg transition-all font-semibold {% if (user_lang or 'en') == 'en' %}bg-[#e8a33d] text-[#10222c] shadow-sm{% else %}text-gray-300 hover:text-white hover:bg-white/10{% endif %}" data-lang="en">EN</button>

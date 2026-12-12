@@ -246,4 +246,18 @@
   </article>
 
 </div>
+{% if resource.type in ('notes', 'example', 'practice') %}
+<div id="notes-interaction-meta" data-topic-id="{{ resource.topic_id }}" class="hidden"></div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    var meta = document.getElementById('notes-interaction-meta');
+    if (meta && typeof window.logLearningStyle === 'function') {
+      window.logLearningStyle('notes', meta.dataset.topicId || null);
+    }
+  });
+</script>
 {% endblock %}

@@ -49,12 +49,14 @@ from models import (
     db, User, Subject, Topic, Question,
     Attempt, AttemptAnswer, TopicProgress,
     Resource, ResourceView, ChatLog, utc_now,
-    QuizAttempt, LessonProgress, Certificate, SeenQuestion
+    QuizAttempt, LessonProgress, Certificate, SeenQuestion,
+    LearningInteraction
 )
 
 from engine import (
     compute_attempt_score, topic_mastery,
-    next_difficulty, recommend, get_mastery_band, get_quiz_mastery_band
+    next_difficulty, recommend, get_mastery_band, get_quiz_mastery_band,
+    get_preferred_format
 )
 
 from chatbot import answer_query
@@ -1260,7 +1262,8 @@ def _build_quiz_result_context(topic, user_id: int, score_pct: float, detailed_a
         'recommended_resources': recommended_resources,
         'notes_resource_id': notes_resource.id if notes_resource else None,
         'detailed_answers': detailed_answers,
-        'result_payload': result_payload
+        'result_payload': result_payload,
+        'preferred_style': get_preferred_format(user_id)
     }
 
 
@@ -1603,8 +1606,46 @@ def dashboard():
         chart_topic_labels=chart_topic_labels,
         chart_topic_scores=chart_topic_scores,
         chart_trend_labels=chart_trend_labels,
-        chart_trend_scores=chart_trend_scores
+        chart_trend_scores=chart_trend_scores,
+        preferred_style=get_preferred_format(user_id)
     )
+
+
+@app.route('/log-interaction', methods=['POST'])
+@login_required
+def log_interaction():
+    """Logs a student's multimodal learning interaction ('video', 'notes', or 'chatbot')."""
+    data = request.get_json(silent=True) or {}
+    format_type = str(data.get('format_type') or '').strip().lower()
+    if format_type not in ('video', 'notes', 'chatbot'):
+        return jsonify({'success': False, 'error': 'Invalid format_type. Expected video, notes, or chatbot.'}), 400
+
+    raw_topic_id = data.get('topic_id')
+    valid_topic_id = None
+    if raw_topic_id is not None and raw_topic_id != '':
+        try:
+            tid = int(raw_topic_id)
+            if db.session.get(Topic, tid):
+                valid_topic_id = tid
+        except (TypeError, ValueError):
+            valid_topic_id = None
+
+    user_id = session['user_id']
+    interaction = LearningInteraction(
+        user_id=user_id,
+        topic_id=valid_topic_id,
+        format_type=format_type,
+        created_at=utc_now(),
+    )
+    db.session.add(interaction)
+    db.session.commit()
+
+    return jsonify({
+        'success': True,
+        'format_type': format_type,
+        'topic_id': valid_topic_id,
+        'preferred_style': get_preferred_format(user_id),
+    }), 201
 
 
 # -----------------------------------------------------------------------------
@@ -1939,6 +1980,11 @@ def faculty_generate_notes_draft():
 @app.route('/favicon.ico')
 def favicon():
     return send_from_directory(os.path.join(app.root_path, 'static'), 'favicon.svg', mimetype='image/svg+xml')
+
+
+@app.route('/sw.js')
+def service_worker():
+    return send_from_directory(os.path.join(app.root_path, 'static'), 'sw.js', mimetype='application/javascript')
 
 
 # -----------------------------------------------------------------------------

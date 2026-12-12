@@ -182,3 +182,76 @@ def recommend(topic_name: str, mastery_level: str, score_pct: float, missed_subt
         'advice': advice,
         'missed_subtopics': missed_subtopics
     }
+
+
+def get_preferred_format(user_id: int) -> Dict[str, Any]:
+    """
+    Queries LearningInteraction counts for a student and returns their dominant modality
+    ('Visual Learner', 'Reading & Diagram Learner', or 'Interactive AI Learner'),
+    personalized remediation action, and raw interaction counts.
+    """
+    counts = {'video': 0, 'notes': 0, 'chatbot': 0}
+
+    if user_id:
+        from sqlalchemy import func
+        from models import LearningInteraction, db
+
+        rows = (
+            db.session.query(LearningInteraction.format_type, func.count(LearningInteraction.id))
+            .filter(LearningInteraction.user_id == user_id)
+            .group_by(LearningInteraction.format_type)
+            .all()
+        )
+        for fmt, cnt in rows:
+            if fmt in counts:
+                counts[fmt] = int(cnt or 0)
+
+    total = counts['video'] + counts['notes'] + counts['chatbot']
+    counts['total'] = total
+
+    modality_map = {
+        'video': {
+            'modality': 'Visual Learner',
+            'remediation_action': (
+                "Start with the topic's curated Video Lecture to build visual intuition, "
+                "then verify key equations before retaking the quiz."
+            ),
+        },
+        'notes': {
+            'modality': 'Reading & Diagram Learner',
+            'remediation_action': (
+                "Review the structured Study Notes, circuit/logic diagrams, and worked examples "
+                "before your next quiz attempt."
+            ),
+        },
+        'chatbot': {
+            'modality': 'Interactive AI Learner',
+            'remediation_action': (
+                "Ask the AI Tutor for step-by-step hints on missed subtopics, "
+                "then test yourself with the practice problem set."
+            ),
+        },
+    }
+
+    if total == 0:
+        return {
+            'dominant_format': 'none',
+            'modality': 'Multimodal Explorer',
+            'remediation_action': (
+                "Explore Video Lectures, Structured Notes, or the AI Tutor so LearnLoop "
+                "can tailor remediation to your preferred learning style."
+            ),
+            'counts': counts,
+            'has_data': False,
+        }
+
+    # Deterministic tie-breaking: notes -> video -> chatbot
+    dominant_fmt = max(('notes', 'video', 'chatbot'), key=lambda k: counts[k])
+    profile = modality_map[dominant_fmt]
+    return {
+        'dominant_format': dominant_fmt,
+        'modality': profile['modality'],
+        'remediation_action': profile['remediation_action'],
+        'counts': counts,
+        'has_data': True,
+    }

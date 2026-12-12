@@ -17,9 +17,24 @@
       <h1 class="text-3xl sm:text-4xl font-serif font-bold text-[#10222c] mt-1">
         <span data-i18n="learning_progress">{{ _('learning_progress') }}</span>: {{ user.name }}
       </h1>
-      <span class="inline-flex items-center mt-2 px-3 py-1 rounded-full text-xs font-semibold bg-[#e7f3f0] text-[#1a6b5f] border border-[#1a6b5f]/30">
-        {{ user.study_year or '1st Year' }} — {{ (user.semester or '1st Sem')|replace(' Sem', ' Semester') }}
-      </span>
+      <div class="flex flex-wrap items-center gap-2 mt-2">
+        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[#e7f3f0] text-[#1a6b5f] border border-[#1a6b5f]/30">
+          {{ user.study_year or '1st Year' }} — {{ (user.semester or '1st Sem')|replace(' Sem', ' Semester') }}
+        </span>
+        {% if preferred_style %}
+        <span id="dashboard-learning-style-badge"
+              class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#fbf8f1] text-[#1b4332] border border-[#d4af37]/70 shadow-2xs"
+              title="Detected multimodal preference (Notes: {{ preferred_style.counts.notes }}, Video: {{ preferred_style.counts.video }}, AI Chat: {{ preferred_style.counts.chatbot }})">
+          <span>Learning Style:</span>
+          <span class="text-[#1a6b5f]">{{ preferred_style.modality }}</span>
+        </span>
+        {% endif %}
+      </div>
+      {% if preferred_style %}
+      <p id="dashboard-remediation-tip" class="text-xs text-[#1b4332] bg-[#fbf8f1] border border-[#e2dacd] rounded-xl px-3 py-2 mt-2 max-w-2xl">
+        <strong>Study Tip:</strong> {{ preferred_style.remediation_action }}
+      </p>
+      {% endif %}
       <p class="text-sm text-[#6b7a82] mt-1" data-i18n="topics_subtitle">
         {{ _('topics_subtitle') }}
       </p>

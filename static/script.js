@@ -288,6 +288,11 @@ async function handleChatSubmit(event) {
   // Render user bubble
   appendChatMessage('user', query);
 
+  // Non-blocking multimodal learning style tracking
+  if (typeof window.logLearningStyle === 'function') {
+    window.logLearningStyle('chatbot', null);
+  }
+
   // Render compact 3-line pulsing shimmer skeleton while AI Tutor generates response
   const container = document.getElementById('chat-messages');
   const typingDiv = document.createElement('div');
@@ -538,6 +543,21 @@ function restoreLoadingButtons() {
   });
 }
 
+window.logLearningStyle = function (formatType, topicId = null) {
+  if (!['video', 'notes', 'chatbot'].includes(formatType)) return;
+  try {
+    fetch('/log-interaction', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        format_type: formatType,
+        topic_id: topicId !== undefined && topicId !== null && topicId !== '' ? Number(topicId) : null
+      }),
+      keepalive: true
+    }).catch(() => { });
+  } catch (e) { }
+};
+
 // Wrap global fetch() so async API actions show top loader & re-render KaTeX safely if needed
 (function hookGlobalFetch() {
   if (typeof window.fetch !== 'function' || window.__learnloopFetchHooked) return;
@@ -547,7 +567,7 @@ function restoreLoadingButtons() {
 
   window.fetch = async function (...args) {
     const url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
-    const isPrefetch = url.includes('/api/translations/');
+    const isPrefetch = url.includes('/api/translations/') || url.includes('/log-interaction');
     if (!isPrefetch) {
       activeFetches++;
       if (activeFetches === 1) window.LearnloopLoader.start();
@@ -865,6 +885,20 @@ function openVideoModal(title, url, options = {}) {
 
   activeVideoModalRecommendationsUrl = (options && options.recommendationsUrl) ? options.recommendationsUrl : '';
 
+  // Non-blocking multimodal learning style tracking for video opens
+  if (typeof window.logLearningStyle === 'function') {
+    let vidTopicId = (options && options.topicId) ? options.topicId : null;
+    if (!vidTopicId && options && options.retryQuizUrl) {
+      const m = String(options.retryQuizUrl).match(/\/quiz\/(\d+)/);
+      if (m) vidTopicId = Number(m[1]);
+    }
+    if (!vidTopicId && options && (options.notesUrl || options.recommendationsUrl)) {
+      const m2 = String(options.notesUrl || options.recommendationsUrl).match(/[?&]topic_id=(\d+)/);
+      if (m2) vidTopicId = Number(m2[1]);
+    }
+    window.logLearningStyle('video', vidTopicId);
+  }
+
   modal.classList.remove('hidden');
   modal.classList.add('flex');
   document.body.style.overflow = 'hidden';
@@ -914,5 +948,51 @@ document.addEventListener('keydown', (event) => {
     if (modal && !modal.classList.contains('hidden')) {
       closeVideoModal();
     }
+  }
+});
+
+// ----------------------------------------------------------------------------
+// Progressive Web App (PWA) Service Worker & One-Tap Install Prompt
+// ----------------------------------------------------------------------------
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((err) => {
+      console.warn('Service worker registration failed:', err);
+    });
+  });
+}
+
+let deferredPwaPrompt = null;
+
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  deferredPwaPrompt = event;
+  const installBtn = document.getElementById('pwa-install-btn');
+  if (installBtn) {
+    installBtn.classList.remove('hidden');
+  }
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  const installBtn = document.getElementById('pwa-install-btn');
+  if (!installBtn) return;
+
+  installBtn.addEventListener('click', async () => {
+    if (!deferredPwaPrompt) return;
+    deferredPwaPrompt.prompt();
+    try {
+      await deferredPwaPrompt.userChoice;
+    } finally {
+      deferredPwaPrompt = null;
+      installBtn.classList.add('hidden');
+    }
+  });
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredPwaPrompt = null;
+  const installBtn = document.getElementById('pwa-install-btn');
+  if (installBtn) {
+    installBtn.classList.add('hidden');
   }
 });

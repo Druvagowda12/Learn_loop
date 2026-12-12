@@ -925,5 +925,62 @@ def test_year_semester_cohort_linking(client):
     assert '4th Year — 7th Semester'.encode() in res_dash.data
 
 
+def test_multimodal_learning_style_tracker(client):
+    """Verify LearningInteraction logging, get_preferred_format, JS hooks, and dashboard/quiz badges."""
+    from engine import get_preferred_format
+    from models import LearningInteraction
+
+    # 1. Unauthenticated /log-interaction redirects to /login
+    res_unauth = client.post('/log-interaction', json={'format_type': 'video', 'topic_id': 1}, follow_redirects=False)
+    assert res_unauth.status_code == 302
+
+    # 2. Authenticate as student1 and log interactions
+    client.post('/login', data={'email': 'student1@demo.test', 'password': 'learnloop123'})
+
+    res_bad = client.post('/log-interaction', json={'format_type': 'audio', 'topic_id': 1})
+    assert res_bad.status_code == 400
+
+    for fmt in ('video', 'video', 'notes', 'chatbot'):
+        res_ok = client.post('/log-interaction', json={'format_type': fmt, 'topic_id': 1})
+        assert res_ok.status_code == 201
+        payload = res_ok.get_json()
+        assert payload['success'] is True
+
+    with app.app_context():
+        s1 = User.query.filter_by(email='student1@demo.test').first()
+        pref = get_preferred_format(s1.id)
+        assert pref['modality'] == 'Visual Learner'
+        assert pref['counts']['video'] >= 2
+        assert LearningInteraction.query.filter_by(user_id=s1.id).count() >= 4
+
+    # 3. Dashboard displays Learning Style badge and Study Tip
+    res_dash = client.get('/dashboard')
+    assert res_dash.status_code == 200
+    assert b'dashboard-learning-style-badge' in res_dash.data
+    assert b'Visual Learner' in res_dash.data
+    assert b'dashboard-remediation-tip' in res_dash.data
+
+    # 4. Low-score quiz result displays Learning Style badge & personalized remediation tip
+    with app.app_context():
+        qs = Question.query.filter_by(topic_id=1).limit(5).all()
+        wrong_payload = {
+            f'q_{q.id}': next(opt for opt in ('A', 'B', 'C', 'D') if opt != q.correct_option)
+            for q in qs
+        }
+    res_low = client.post('/quiz/1/submit', data=wrong_payload)
+    assert res_low.status_code == 200
+    assert b'quiz-learning-style-badge' in res_low.data
+    assert b'quiz-style-remediation' in res_low.data
+    assert b'Visual Learner' in res_low.data
+
+    # 5. Frontend JS & study notes page wire logLearningStyle hooks
+    res_js = client.get('/static/script.js')
+    assert b'logLearningStyle' in res_js.data
+    assert b'/log-interaction' in res_js.data
+    res_note = client.get('/resource/1')
+    assert res_note.status_code == 200
+    assert b'notes-interaction-meta' in res_note.data
+
+
 
 

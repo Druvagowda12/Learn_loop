@@ -426,3 +426,13 @@ class SeenQuestion(BaseModel):
     __table_args__ = (
         db.Index('ix_seen_user_topic_hash', 'user_id', 'topic_id', 'question_hash'),
     )
+
+
+class LearningInteraction(BaseModel):
+    __tablename__ = 'learning_interactions'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    topic_id = db.Column(db.Integer, db.ForeignKey('topics.id', ondelete='SET NULL'), nullable=True, index=True)
+    format_type = db.Column(db.String(20), nullable=False)  # 'video', 'notes', 'chatbot'
+    created_at = db.Column(db.DateTime, default=utc_now, nullable=False)
