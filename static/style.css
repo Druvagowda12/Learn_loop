@@ -42,12 +42,17 @@ body[data-user-lang="kn"] h3 {
   line-height: 1.45;
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
 body {
   background-color: var(--color-cream);
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
   letter-spacing: -0.01em;
 }
 

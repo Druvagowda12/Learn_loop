@@ -61,23 +61,23 @@
   <div id="global-top-loader" role="progressbar" aria-hidden="true" aria-label="Page loading progress"></div>
 
   <!-- Header / Navigation -->
-  <header class="sticky top-0 z-40 glass-nav shadow-sm">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex items-center justify-between h-16">
+  <header class="sticky top-0 z-40 glass-nav shadow-sm w-full max-w-[100vw] overflow-x-hidden">
+    <div class="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between gap-2 h-16">
         
         <!-- Brand / Logo -->
-        <a href="{{ url_for('index') }}" class="flex items-center gap-3 group">
-          <div class="w-10 h-10 rounded-xl bg-[#e8a33d] flex items-center justify-center text-[#10222c] shadow-sm font-bold text-xl group-hover:scale-105 transition-transform">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <a href="{{ url_for('index') }}" class="flex items-center gap-2 sm:gap-3 group min-w-0 shrink">
+          <div class="w-8 h-8 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-[#e8a33d] flex items-center justify-center text-[#10222c] shadow-sm font-bold text-lg sm:text-xl group-hover:scale-105 transition-transform">
+            <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
             </svg>
           </div>
-          <div>
-            <div class="font-serif text-xl font-bold tracking-tight text-white flex items-center gap-1.5">
+          <div class="min-w-0">
+            <div class="font-serif text-base sm:text-xl font-bold tracking-tight text-white flex items-center gap-1.5 truncate">
               Learnloop
-              <span class="inline-block w-1.5 h-1.5 rounded-full bg-[#e8a33d]"></span>
+              <span class="inline-block w-1.5 h-1.5 rounded-full bg-[#e8a33d] shrink-0"></span>
             </div>
-            <p class="text-[10px] tracking-widest uppercase text-emerald-300 font-semibold" data-i18n="brand_tagline">{{ _('brand_tagline') }}</p>
+            <p class="text-[9px] sm:text-[10px] tracking-wider sm:tracking-widest uppercase text-emerald-300 font-semibold truncate max-w-[115px] sm:max-w-none" data-i18n="brand_tagline">{{ _('brand_tagline') }}</p>
           </div>
         </a>
 
@@ -103,22 +103,23 @@
         </nav>
 
         <!-- Right Side: Language Switcher, Install App, Auth Controls & Hamburger Toggle -->
-        <div class="flex items-center gap-2 sm:gap-3">
+        <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
           <!-- One-Tap PWA Install Button (revealed on beforeinstallprompt) -->
           <button type="button" id="pwa-install-btn"
-            class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white text-xs font-semibold shadow-sm border border-white/15 transition-colors"
+            class="hidden inline-flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white text-xs font-semibold shadow-sm border border-white/15 transition-colors whitespace-nowrap shrink-0"
             title="Install LearnLoop App">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
             </svg>
-            <span>Install App</span>
+            <span class="sm:hidden">Install</span>
+            <span class="hidden sm:inline">Install App</span>
           </button>
 
           <!-- Smooth Language Switcher -->
-          <div class="flex items-center bg-white/10 rounded-xl p-1 border border-white/15 text-xs shadow-inner">
-            <button type="button" onclick="switchLanguage('en')" class="lang-btn px-2 sm:px-2.5 py-1 rounded-lg transition-all font-semibold {% if (user_lang or 'en') == 'en' %}bg-[#e8a33d] text-[#10222c] shadow-sm{% else %}text-gray-300 hover:text-white hover:bg-white/10{% endif %}" data-lang="en">EN</button>
-            <button type="button" onclick="switchLanguage('kn')" class="lang-btn px-2 sm:px-2.5 py-1 rounded-lg transition-all font-semibold {% if user_lang == 'kn' %}bg-[#e8a33d] text-[#10222c] shadow-sm{% else %}text-gray-300 hover:text-white hover:bg-white/10{% endif %}" data-lang="kn">ಕನ್ನಡ</button>
-            <button type="button" onclick="switchLanguage('hi')" class="lang-btn px-2 sm:px-2.5 py-1 rounded-lg transition-all font-semibold {% if user_lang == 'hi' %}bg-[#e8a33d] text-[#10222c] shadow-sm{% else %}text-gray-300 hover:text-white hover:bg-white/10{% endif %}" data-lang="hi">हिन्दी</button>
+          <div class="flex items-center bg-white/10 rounded-lg sm:rounded-xl p-0.5 sm:p-1 border border-white/15 text-[11px] sm:text-xs shadow-inner shrink-0">
+            <button type="button" onclick="switchLanguage('en')" class="lang-btn px-1.5 sm:px-2.5 py-1 rounded-md sm:rounded-lg transition-all font-semibold {% if (user_lang or 'en') == 'en' %}bg-[#e8a33d] text-[#10222c] shadow-sm{% else %}text-gray-300 hover:text-white hover:bg-white/10{% endif %}" data-lang="en">EN</button>
+            <button type="button" onclick="switchLanguage('kn')" class="lang-btn px-1.5 sm:px-2.5 py-1 rounded-md sm:rounded-lg transition-all font-semibold {% if user_lang == 'kn' %}bg-[#e8a33d] text-[#10222c] shadow-sm{% else %}text-gray-300 hover:text-white hover:bg-white/10{% endif %}" data-lang="kn">ಕನ್ನಡ</button>
+            <button type="button" onclick="switchLanguage('hi')" class="lang-btn px-1.5 sm:px-2.5 py-1 rounded-md sm:rounded-lg transition-all font-semibold {% if user_lang == 'hi' %}bg-[#e8a33d] text-[#10222c] shadow-sm{% else %}text-gray-300 hover:text-white hover:bg-white/10{% endif %}" data-lang="hi">हिन्दी</button>
           </div>
 
           {% if session.get('user_id') %}

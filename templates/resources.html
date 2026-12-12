@@ -84,7 +84,12 @@
   <!-- Resource Cards Grid -->
   <div id="resources-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
     {% for res in resources %}
-      <div class="card-learnloop p-6 flex flex-col justify-between hover:border-[#1a6b5f] transition-all">
+      {% set diff_lower = (res.difficulty or 'easy')|lower %}
+      <div class="card-learnloop p-6 flex flex-col justify-between hover:border-[#1a6b5f] transition-all"
+           data-subject-id="{{ res.topic.subject_id if res.topic else '' }}"
+           data-topic-id="{{ res.topic_id }}"
+           data-difficulty="{{ diff_lower }}"
+           data-difficulty-rank="{{ 1 if diff_lower == 'easy' else (2 if diff_lower == 'medium' else 3) }}">
         <div>
           <!-- Type and Flag Pill -->
           <div class="flex items-center justify-between mb-3">

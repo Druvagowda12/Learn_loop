@@ -8,22 +8,22 @@
 {% endblock %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 overflow-x-hidden">
 
   <!-- Student Welcome Header -->
   <div class="mb-8 border-b border-[#e2dacd] pb-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-    <div>
-      <span class="eyebrow" data-i18n="diagnostic_analytics_title">{{ _('diagnostic_analytics_title') }}</span>
-      <h1 class="text-3xl sm:text-4xl font-serif font-bold text-[#10222c] mt-1">
+    <div class="min-w-0 max-w-full">
+      <span class="eyebrow block max-w-full break-words" data-i18n="diagnostic_analytics_title">{{ _('diagnostic_analytics_title') }}</span>
+      <h1 class="text-2xl sm:text-4xl font-serif font-bold text-[#10222c] mt-1 max-w-full break-words">
         <span data-i18n="learning_progress">{{ _('learning_progress') }}</span>: {{ user.name }}
       </h1>
-      <div class="flex flex-wrap items-center gap-2 mt-2">
-        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[#e7f3f0] text-[#1a6b5f] border border-[#1a6b5f]/30">
+      <div class="flex flex-wrap items-center gap-2 mt-2 max-w-full">
+        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[#e7f3f0] text-[#1a6b5f] border border-[#1a6b5f]/30 max-w-full break-words">
           {{ user.study_year or '1st Year' }} — {{ (user.semester or '1st Sem')|replace(' Sem', ' Semester') }}
         </span>
         {% if preferred_style %}
         <span id="dashboard-learning-style-badge"
-              class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#fbf8f1] text-[#1b4332] border border-[#d4af37]/70 shadow-2xs"
+              class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#fbf8f1] text-[#1b4332] border border-[#d4af37]/70 shadow-2xs max-w-full break-words"
               title="Detected multimodal preference (Notes: {{ preferred_style.counts.notes }}, Video: {{ preferred_style.counts.video }}, AI Chat: {{ preferred_style.counts.chatbot }})">
           <span>Learning Style:</span>
           <span class="text-[#1a6b5f]">{{ preferred_style.modality }}</span>
@@ -31,11 +31,11 @@
         {% endif %}
       </div>
       {% if preferred_style %}
-      <p id="dashboard-remediation-tip" class="text-xs text-[#1b4332] bg-[#fbf8f1] border border-[#e2dacd] rounded-xl px-3 py-2 mt-2 max-w-2xl">
+      <p id="dashboard-remediation-tip" class="text-xs text-[#1b4332] bg-[#fbf8f1] border border-[#e2dacd] rounded-xl px-3 py-2 mt-2 max-w-full sm:max-w-2xl break-words">
         <strong>Study Tip:</strong> {{ preferred_style.remediation_action }}
       </p>
       {% endif %}
-      <p class="text-sm text-[#6b7a82] mt-1" data-i18n="topics_subtitle">
+      <p class="text-sm text-[#6b7a82] mt-1 max-w-full break-words" data-i18n="topics_subtitle">
         {{ _('topics_subtitle') }}
       </p>
     </div>
@@ -96,29 +96,29 @@
   </div>
 
   <!-- Interactive Tabs (No Reload) -->
-  <div class="border-b border-[#e2dacd] mb-8">
-    <nav class="flex space-x-6 text-sm font-semibold" aria-label="Dashboard Tabs">
+  <div class="border-b border-[#e2dacd] mb-8 max-w-full overflow-x-auto">
+    <nav class="flex space-x-4 sm:space-x-6 text-xs sm:text-sm font-semibold whitespace-nowrap min-w-max pb-0.5" aria-label="Dashboard Tabs">
       <button type="button" 
               id="tab-btn-overview" 
               onclick="switchDashboardTab('overview')" 
-              class="pb-3 border-b-2 border-[#1a6b5f] text-[#1a6b5f] flex items-center gap-2">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+              class="pb-3 border-b-2 border-[#1a6b5f] text-[#1a6b5f] flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
         <span>Overview & Visual Charts</span>
       </button>
 
       <button type="button" 
               id="tab-btn-strengths" 
               onclick="switchDashboardTab('strengths')" 
-              class="pb-3 border-b-2 border-transparent text-gray-500 hover:text-gray-800 flex items-center gap-2">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              class="pb-3 border-b-2 border-transparent text-gray-500 hover:text-gray-800 flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
         <span>Strengths & Learning Gaps</span>
       </button>
 
       <button type="button" 
               id="tab-btn-attempts" 
               onclick="switchDashboardTab('attempts')" 
-              class="pb-3 border-b-2 border-transparent text-gray-500 hover:text-gray-800 flex items-center gap-2">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              class="pb-3 border-b-2 border-transparent text-gray-500 hover:text-gray-800 flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
         <span>Recent Attempts Log</span>
       </button>
     </nav>

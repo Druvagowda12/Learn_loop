@@ -1453,13 +1453,24 @@ def resources():
         search_filter = f"%{search_q}%"
         query = query.filter((Resource.title.ilike(search_filter)) | (Resource.description.ilike(search_filter)))
 
-    all_resources = query.all()
+    diff_rank = {'easy': 1, 'medium': 2, 'hard': 3}
+    all_resources = sorted(
+        query.all(),
+        key=lambda r: (
+            r.topic.subject_id if r.topic else 0,
+            r.topic_id or 0,
+            diff_rank.get((r.difficulty or '').strip().lower(), 4),
+            r.id,
+        )
+    )
 
-    # Map topic_id -> primary study notes resource ID for video modal quick-action links
-    topic_notes_map = {
-        r.topic_id: r.id
-        for r in Resource.query.filter_by(type='notes').all()
-    }
+    # Map topic_id -> primary (Easy-first) study notes resource ID for video modal quick-action links
+    topic_notes_map = {}
+    for r in sorted(
+        Resource.query.filter_by(type='notes').all(),
+        key=lambda n: (diff_rank.get((n.difficulty or '').strip().lower(), 4), n.id)
+    ):
+        topic_notes_map.setdefault(r.topic_id, r.id)
 
     return render_template(
         'resources.html',
@@ -1738,12 +1749,17 @@ def teacher_dashboard():
             'subject_summary': subject_summary
         })
 
-    # 3. All Notes for Curriculum Management (sorted by topic, then Easy -> Medium -> Hard)
-    diff_rank = {'easy': 0, 'medium': 1, 'hard': 2}
+    # 3. All Notes for Curriculum Management (grouped by Subject -> Topic, then Easy -> Medium -> Hard)
+    diff_rank = {'easy': 1, 'medium': 2, 'hard': 3}
     all_notes_raw = Resource.query.filter_by(type='notes').order_by(Resource.topic_id.asc(), Resource.id.asc()).all()
     all_notes = sorted(
         all_notes_raw,
-        key=lambda n: (n.topic_id or 0, diff_rank.get((n.difficulty or '').lower(), 3), n.id)
+        key=lambda n: (
+            n.topic.subject_id if n.topic else 0,
+            n.topic_id or 0,
+            diff_rank.get((n.difficulty or '').strip().lower(), 4),
+            n.id,
+        )
     )
     note_counts = {
         'all': len(all_notes),
