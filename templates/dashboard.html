@@ -48,6 +48,58 @@
     </div>
   </div>
 
+  <!-- Per-Subject Course Completion Certificates Section -->
+  <div id="certificates-banner" class="mb-8 rounded-2xl border border-[#d4af37]/60 bg-gradient-to-r from-[#fbf8f1] via-[#fffdf8] to-[#f4efe4] p-5 shadow-sm">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+      <div>
+        <span class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#1b4332]">
+          🏆 Certificates Earned ({{ certificates|length if certificates else 0 }})
+        </span>
+        <h2 class="font-serif font-bold text-lg text-[#10222c] mt-0.5">
+          Per-Subject Mastery Certificates
+        </h2>
+        <p class="text-xs text-[#6b7a82]">
+          Earn an individual verifiable certificate for each subject as soon as all its topics reach Mastered (80–100%).
+        </p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      {% for card in subject_cert_cards %}
+      <div class="rounded-xl border p-3.5 bg-white flex flex-col justify-between gap-2.5 {% if card.certificate %}border-[#d4af37] shadow-xs{% else %}border-[#e2dacd]{% endif %}">
+        <div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-[#10222c]">{{ card.subject.name }}</span>
+            {% if card.certificate %}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold badge-high">Mastered</span>
+            {% endif %}
+          </div>
+          {% if card.certificate %}
+            <p class="text-[11px] text-[#1b4332] mt-1 font-medium">
+              {{ card.mastered_topics }}/{{ card.total_topics }} Topics Mastered • Certificate Unlocked
+            </p>
+          {% else %}
+            <p class="text-[11px] text-[#6b7a82] mt-1">
+              {{ card.mastered_topics }}/{{ card.total_topics }} Topics Mastered — Complete remaining topics at 80%+ to unlock certificate
+            </p>
+          {% endif %}
+        </div>
+        {% if card.certificate %}
+          <a href="{{ url_for('view_certificate', cert_code=card.certificate.certificate_id or card.certificate.cert_uuid) }}"
+             class="btn-primary text-[11px] font-bold px-3 py-1.5 text-center">
+            Download Certificate
+          </a>
+        {% else %}
+          <a href="{{ url_for('topics') }}"
+             class="btn-secondary text-[11px] font-semibold px-3 py-1.5 text-center">
+            Continue Subject →
+          </a>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
   <!-- Summary Metric Cards (4 cards) -->
   <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 mb-8">
     

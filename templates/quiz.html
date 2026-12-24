@@ -327,13 +327,24 @@ Adaptive Quiz · {{ topic.name|localize }}
       </div>
     </div>
 
-    <!-- Live Animated Quiz Progress Bar -->
+    <!-- Live Animated Quiz Progress Bar & Adaptive Mastery Countdown Timer -->
     <div id="quiz-progress-container" class="bg-[#fbf8f1] p-4 rounded-2xl border border-[#e2dacd] shadow-xs space-y-2.5">
-      <div class="flex items-center justify-between gap-3 text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3 text-xs">
         <span id="quiz-progress-text" class="font-bold text-[#1b4332]">
           {% if user_lang == 'kn' %}ಪ್ರಶ್ನೆ 1 / {{ questions|length }}{% elif user_lang == 'hi' %}प्रश्न 1 / {{ questions|length }}{% else %}Question 1 of {{ questions|length }}{% endif %}
         </span>
-        <div class="flex items-center gap-2.5">
+        <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+          <!-- Adaptive Mastery Timer Pill -->
+          <span id="quiz-timer-badge"
+                data-limit-seconds="{{ quiz_time_limit_seconds or 900 }}"
+                data-mastery-band="{{ quiz_mastery_band or 'Beginner' }}"
+                class="inline-flex items-center gap-1.5 font-mono font-bold px-2.5 py-0.5 rounded-full border bg-emerald-50 text-[#1b4332] border-emerald-300 transition-colors">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <span id="quiz-timer-display">--:--</span>
+            <span class="text-[10px] font-sans font-semibold opacity-80">({{ quiz_mastery_band or 'Beginner' }})</span>
+          </span>
           <span id="quiz-score-badge" class="font-mono font-semibold text-[#1a6b5f]">
             {% if user_lang == 'kn' %}ಉತ್ತರಿಸಿದ್ದು: 0/{{ questions|length }}{% elif user_lang == 'hi' %}उत्तर दिया: 0/{{ questions|length }}{% else %}Answered: 0/{{ questions|length }}{% endif %}
           </span>
@@ -364,6 +375,7 @@ Adaptive Quiz · {{ topic.name|localize }}
     <!-- Main Question Form with Strictly 4 Options (A, B, C, D) -->
     <form id="quiz-form" method="POST" action="{{ url_for('submit_quiz', topic_id=topic.id) }}" novalidate onsubmit="return validateQuizSubmit(event)">
       <input type="hidden" name="difficulty_mix" value="{{ difficulty_mix }}">
+      <input type="hidden" name="time_taken_seconds" id="time-taken-seconds" value="0">
 
       {% for q in questions %}
       {% set q_idx = loop.index0 %}
@@ -572,7 +584,11 @@ Adaptive Quiz · {{ topic.name|localize }}
     }
   })();
 
+  let quizAutoSubmitting = false;
+  let quizTimerInterval = null;
+
   function validateQuizSubmit() {
+    if (quizAutoSubmitting) return true;
     const cards = document.querySelectorAll('.quiz-question-card');
     for (let i = 0; i < cards.length; i++) {
       const checked = cards[i].querySelector('input[type="radio"]:checked');
@@ -586,6 +602,50 @@ Adaptive Quiz · {{ topic.name|localize }}
     return true;
   }
 
+  function startAdaptiveQuizTimer() {
+    const badge = document.getElementById('quiz-timer-badge');
+    const display = document.getElementById('quiz-timer-display');
+    const timeTakenInput = document.getElementById('time-taken-seconds');
+    const form = document.getElementById('quiz-form');
+    if (!badge || !display || !form) return;
+
+    const totalSeconds = parseInt(badge.dataset.limitSeconds || '900', 10);
+    let remaining = totalSeconds;
+
+    const renderTick = () => {
+      const mins = Math.floor(Math.max(0, remaining) / 60);
+      const secs = Math.max(0, remaining) % 60;
+      display.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      if (timeTakenInput) {
+        timeTakenInput.value = String(Math.max(0, totalSeconds - remaining));
+      }
+
+      badge.classList.remove(
+        'bg-emerald-50', 'text-[#1b4332]', 'border-emerald-300',
+        'bg-amber-50', 'text-amber-800', 'border-amber-400',
+        'bg-red-50', 'text-red-700', 'border-red-400', 'animate-pulse'
+      );
+      if (remaining <= 10) {
+        badge.classList.add('bg-red-50', 'text-red-700', 'border-red-400', 'animate-pulse');
+      } else if (remaining <= 30) {
+        badge.classList.add('bg-amber-50', 'text-amber-800', 'border-amber-400');
+      } else {
+        badge.classList.add('bg-emerald-50', 'text-[#1b4332]', 'border-emerald-300');
+      }
+    };
+
+    renderTick();
+    quizTimerInterval = setInterval(() => {
+      remaining -= 1;
+      renderTick();
+      if (remaining <= 0) {
+        clearInterval(quizTimerInterval);
+        quizAutoSubmitting = true;
+        form.submit();
+      }
+    }, 1000);
+  }
+
   let currentQ = 0;
   let totalQuestions = 0;
   let currentLang = '{{ user_lang or "en" }}';
@@ -597,6 +657,12 @@ Adaptive Quiz · {{ topic.name|localize }}
       const raw = (lang && el.dataset[lang]) ? el.dataset[lang] : (el.dataset[currentLang] || el.textContent);
       el.innerHTML = window.formatQuizTextWithCode(raw);
     });
+    if (typeof window.formatQuizOptionWithCode === 'function') {
+      document.querySelectorAll('.opt-text').forEach(el => {
+        const raw = (lang && el.dataset[lang]) ? el.dataset[lang] : (el.dataset[currentLang] || el.textContent);
+        el.innerHTML = window.formatQuizOptionWithCode(raw);
+      });
+    }
     document.querySelectorAll('.quiz-review-text, .quiz-review-explanation').forEach(el => {
       const raw = el.dataset.raw !== undefined ? el.dataset.raw : el.textContent;
       el.innerHTML = window.formatQuizTextWithCode(raw);
@@ -611,6 +677,9 @@ Adaptive Quiz · {{ topic.name|localize }}
     totalQuestions = cards.length;
     renderQuizCodeBlocks(currentLang);
     updateProgressUI();
+    if (totalQuestions > 0) {
+      startAdaptiveQuizTimer();
+    }
   }
 
   function updateProgressUI() {
@@ -698,9 +767,15 @@ Adaptive Quiz · {{ topic.name|localize }}
       el.textContent = lang === 'kn' ? 'ಉಪವಿಷಯ: ' : (lang === 'hi' ? 'उपविषय: ' : 'Subtopic: ');
     });
 
-    // 3. Update all 4 option texts
+    // 3. Update all 4 option texts (formatting multi-line code cleanly)
     document.querySelectorAll('.opt-text').forEach(el => {
-      if (el.dataset[lang]) el.textContent = el.dataset[lang];
+      if (el.dataset[lang]) {
+        if (typeof window.formatQuizOptionWithCode === 'function') {
+          el.innerHTML = window.formatQuizOptionWithCode(el.dataset[lang]);
+        } else {
+          el.textContent = el.dataset[lang];
+        }
+      }
     });
 
     // Re-render any KaTeX equations inside updated questions/options

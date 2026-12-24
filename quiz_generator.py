@@ -56,8 +56,9 @@ TOPIC_PROMPT_RULES: Dict[str, str] = {
         'activation stack frames, base cases, static variables, and recursion output tracing.'
     ),
     'Control Flow and Loops': (
-        'Include randomized runnable C snippets with if-else, switch fallthrough, '
-        'for/while/do-while iteration counts, short-circuit evaluation, and break/continue tracing.'
+        'Include randomized runnable C snippets strictly using if-else, switch fallthrough, '
+        'for/while/do-while iteration counts, short-circuit evaluation, and break/continue tracing. '
+        'Do NOT include 2D arrays, matrices, pointers, structs, recursion, or file I/O.'
     ),
     # Digital Electronics
     'Number Systems & Codes': (
@@ -115,6 +116,19 @@ def compute_question_hash(question_text: str) -> str:
     """Normalizes question text and returns its 64-char SHA-256 hex digest."""
     normalized = re.sub(r'\s+', ' ', (question_text or '').strip().lower())
     return hashlib.sha256(normalized.encode('utf-8')).hexdigest()
+
+
+def clean_quiz_option_text(raw: str) -> str:
+    """Strips Markdown code fences and unescapes literal \\n/\\t in quiz option strings."""
+    if not raw:
+        return ''
+    text = str(raw).strip()
+    # Unescape literal \r\n, \n, \t that AI models sometimes double-escape inside JSON strings
+    text = text.replace('\\r\\n', '\n').replace('\\n', '\n').replace('\\t', '    ')
+    # Strip markdown fenced code blocks like ```c ... ``` or ``` ... ```
+    text = re.sub(r'```[a-zA-Z0-9_-]*\s*\n?', '', text)
+    text = text.replace('```', '')
+    return text.strip()
 
 
 def _normalize_band(mastery_band: str) -> str:
@@ -183,17 +197,22 @@ def _build_prompt(
         '  "explanation": concise step-by-step justification string.\n'
         f'CRITICAL: Write all "text", "option_a".."option_d", "subtopic", and "explanation" fields in {lang_name}. '
         'Keep C code snippets and standard symbols (A, B, C, D, V, Ω) intact. '
-        'Whenever a question or explanation includes a code snippet (especially C programs), ALWAYS format it '
-        'inside fenced markdown blocks (```c\\n...\\n```) with proper \\n newline breaks and 4-space indentation, '
-        'never on a single line.'
+        f'STRICT TOPIC SCOPE: Generate questions strictly confined to {topic.name} under {subject_name}. '
+        'Do not include concepts from later chapters or other subtopics. '
+        'Whenever a question or explanation includes a code snippet (especially C programs), format it '
+        'inside fenced markdown blocks (```c\\n...\\n```) with proper newline breaks and 4-space indentation, '
+        'never on a single line. '
+        'For "option_a".."option_d": return clean, plain strings WITHOUT Markdown triple backticks (```c or ```) '
+        'and WITHOUT double-escaped \\\\n sequences—use real newlines if an option has multi-line code.'
     )
 
     user_prompt = (
         f'Subject: {subject_name}\n'
-        f'Topic: {topic.name}\n'
+        f'Topic / Subtopic: {topic.name}\n'
         f'Mastery Band: {band_cfg["label"]}\n'
         f'Required Difficulty Mix: {band_cfg["prompt_mix"]}\n'
         f'Domain Instructions: {domain_rule}\n'
+        f'Strict Constraint: 100% of questions must test ONLY "{topic.name}" under "{subject_name}".\n'
         f'Randomization Seed: {seed_nonce}'
         f'{exclusion_block}'
     )
@@ -266,10 +285,10 @@ def _validate_and_persist_ai_questions(
             continue
 
         q_text = str(item.get('text') or '').strip()
-        opt_a = str(item.get('option_a') or '').strip()
-        opt_b = str(item.get('option_b') or '').strip()
-        opt_c = str(item.get('option_c') or '').strip()
-        opt_d = str(item.get('option_d') or '').strip()
+        opt_a = clean_quiz_option_text(item.get('option_a') or '')
+        opt_b = clean_quiz_option_text(item.get('option_b') or '')
+        opt_c = clean_quiz_option_text(item.get('option_c') or '')
+        opt_d = clean_quiz_option_text(item.get('option_d') or '')
         correct = str(item.get('correct_option') or '').strip().upper()
         diff = str(item.get('difficulty') or 'medium').strip().lower()
         subtopic = str(item.get('subtopic') or topic.name).strip()[:100]
@@ -355,8 +374,17 @@ def _select_fallback_questions(
         return []
 
     selected_ids = {q.id for q in already_selected}
+    topic = db.session.get(Topic, topic_id)
     all_pool = Question.query.filter_by(topic_id=topic_id).all()
     candidates = [q for q in all_pool if q.id not in selected_ids]
+    if topic and topic.name == 'Control Flow and Loops':
+        # Exclude stale off-topic matrix/2D-array questions if any were previously cached
+        filtered = [
+            q for q in candidates
+            if not re.search(r'(\[\s*i\s*\]\s*\[\s*j\s*\]|2d\s+array|matrix)', (q.text or '').lower())
+        ]
+        if filtered:
+            candidates = filtered
     if not candidates:
         return []
 

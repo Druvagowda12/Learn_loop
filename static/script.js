@@ -189,6 +189,33 @@ window.formatQuizTextWithCode = function (rawText) {
   return text;
 };
 
+window.formatQuizOptionWithCode = function (rawText) {
+  if (!rawText) return '';
+  let text = String(rawText)
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\\t/g, '    ')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
+
+  // Strip any residual markdown code fences
+  const hadFence = /```[a-zA-Z0-9_-]*[\s\S]*?```/.test(text);
+  text = text.replace(/```[a-zA-Z0-9_-]*\s*\n?/g, '').replace(/```/g, '').trim();
+
+  const looksLikeCode =
+    hadFence ||
+    /\n/.test(text) ||
+    /(#include\s*<|int\s+main\s*\(|for\s*\(|while\s*\(|do\s*\{|printf\s*\(|scanf\s*\()/.test(text);
+
+  if (looksLikeCode) {
+    const formatted = formatSingleLineCode(text);
+    return `<pre class="quiz-option-code"><code>${escapeHtmlChars(formatted)}</code></pre>`;
+  }
+
+  // Keep KaTeX math intact while safely escaping HTML
+  return window.formatQuizTextWithCode(text);
+};
+
 function formatMarkdown(text) {
   if (!text) return '';
   let safe = String(text).replace(/\r\n/g, '\n').replace(/\r/g, '\n');

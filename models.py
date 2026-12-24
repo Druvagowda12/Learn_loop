@@ -228,6 +228,7 @@ class Attempt(BaseModel):
     topic_id = db.Column(db.Integer, db.ForeignKey('topics.id'), nullable=False)
     score_pct = db.Column(db.Float, nullable=False)
     difficulty_mix = db.Column(db.String(100), nullable=True)  # e.g., '3 easy, 2 medium'
+    time_taken_seconds = db.Column(db.Integer, nullable=True)
     taken_at = db.Column(db.DateTime, default=utc_now, nullable=False)
 
     answers = db.relationship('AttemptAnswer', backref='attempt', lazy=True, cascade='all, delete-orphan')
@@ -332,6 +333,7 @@ class QuizAttempt(BaseModel):
     difficulty = db.Column(db.String(100), nullable=False)
     score_percent = db.Column(db.Float, nullable=False)
     weak_topics = db.Column(db.Text, nullable=True)  # JSON string or comma list
+    time_taken_seconds = db.Column(db.Integer, nullable=True)
     created_at = db.Column(db.DateTime, default=utc_now, nullable=False)
 
     def to_dict(self):
@@ -395,10 +397,15 @@ class Certificate(BaseModel):
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    course_id = db.Column(db.Integer, db.ForeignKey('courses.id'), nullable=False)
+    course_id = db.Column(db.Integer, db.ForeignKey('courses.id'), nullable=True)
+    subject_id = db.Column(db.Integer, db.ForeignKey('subjects.id'), nullable=True)
+    subject_name = db.Column(db.String(150), nullable=True)
+    certificate_id = db.Column(db.String(64), unique=True, nullable=True)
     issued_at = db.Column(db.DateTime, default=utc_now, nullable=False)
+    issue_date = db.Column(db.DateTime, default=utc_now, nullable=True)
     cert_uuid = db.Column(db.String(36), unique=True, nullable=False)
     course = db.relationship('Course', backref='certificates')
+    subject = db.relationship('Subject', backref='certificates')
 
 # ---------- End New LMS Models ----------
 
@@ -436,3 +443,17 @@ class LearningInteraction(BaseModel):
     topic_id = db.Column(db.Integer, db.ForeignKey('topics.id', ondelete='SET NULL'), nullable=True, index=True)
     format_type = db.Column(db.String(20), nullable=False)  # 'video', 'notes', 'chatbot'
     created_at = db.Column(db.DateTime, default=utc_now, nullable=False)
+
+
+class UserActivityLog(BaseModel):
+    __tablename__ = 'user_activity_logs'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    action_type = db.Column(db.String(40), nullable=False, index=True)
+    subject = db.Column(db.String(120), nullable=True)
+    topic = db.Column(db.String(150), nullable=True)
+    duration_seconds = db.Column(db.Integer, default=0, nullable=False)
+    timestamp = db.Column(db.DateTime, default=utc_now, nullable=False, index=True)
+
+    user = db.relationship('User', backref='activity_logs')

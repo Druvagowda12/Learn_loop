@@ -15,6 +15,7 @@ Features:
 4. No crashes or unresponsive states — always provides helpful answers.
 """
 
+import difflib
 import json
 import os
 import re
@@ -144,8 +145,14 @@ def call_groq_api(query: str, lang: str, api_key: str, history: Optional[list] =
     lang_name = 'Kannada' if lang == 'kn' else ('Hindi' if lang == 'hi' else 'English')
     system_prompt = (
         f"You are Learnloop AI, an expert, encouraging academic assistant for engineering students (VTU Belagavi). "
-        f"You specialize in C Programming, Digital Electronics, Circuit Analysis, and Engineering Mathematics. "
-        f"Explain clearly, step-by-step, with code snippets or formulas where helpful. Keep it concise, accessible, and structured. "
+        f"You specialize in C Programming, Digital Electronics, Basic Circuit Analysis, and Linear Algebra / Engineering Mathematics. "
+        f"TYPO TOLERANCE & AUTOCORRECT RULES: "
+        f"1. Automatically detect and understand spelling mistakes, typos, and phonetic or transliterated engineering queries "
+        f"(e.g., 'wat is kirchofs law', 'poiner in c', 'karnaugh mapp') in English, Kannada, and Hindi. "
+        f"2. If you corrected a noticeable spelling mistake or typo in a technical term, briefly display "
+        f"'Did you mean: [Corrected Term]?' at the very top of your reply, then immediately answer the intended concept clearly "
+        f"in {lang_name} without refusing due to spelling errors. "
+        f"Explain clearly, step-by-step, with code snippets or LaTeX formulas ($...$) where helpful. Keep it concise, accessible, and structured. "
         f"CRITICAL: Always answer in the {lang_name} language."
     )
 
@@ -204,8 +211,11 @@ def call_openai_api(query: str, lang: str, api_key: str):
     lang_name = 'Kannada' if lang == 'kn' else ('Hindi' if lang == 'hi' else 'English')
     system_prompt = (
         f"You are Learnloop AI, an expert academic tutor for engineering students at VTU Belagavi. "
-        f"You specialize in C Programming, Digital Electronics, Circuit Analysis, and Engineering Mathematics. "
-        f"Answer clearly and accurately in {lang_name}. Use clean formatting and code blocks where relevant."
+        f"You specialize in C Programming, Digital Electronics, Basic Circuit Analysis, and Linear Algebra / Engineering Mathematics. "
+        f"Automatically detect and correct spelling mistakes, typos, and phonetic/transliterated queries "
+        f"(e.g., 'wat is kirchofs law', 'poiner in c', 'karnaugh mapp') in English, Kannada, and Hindi. "
+        f"If a major typo was fixed, briefly show 'Did you mean: [Corrected Term]?' at the top of the reply, "
+        f"then answer clearly and accurately in {lang_name}. Use clean formatting and code blocks where relevant."
     )
 
     url = "https://api.openai.com/v1/chat/completions"
@@ -661,8 +671,37 @@ def answer_query(query: str, requested_lang: str = 'en', api_key: Optional[str] 
             'source': 'vetted_dataset'
         }
 
+    # Fuzzy typo-tolerant matching against Vetted JSON Q&A Dataset
+    if query_tokens:
+        best_json_ratio = 0.0
+        best_json_kw = None
+        best_json_item = None
+        for item in answers:
+            for kw in item.get('keywords', []):
+                for kw_tok in tokenize_clean(kw):
+                    if len(kw_tok) < 4:
+                        continue
+                    for tok in query_tokens:
+                        if len(tok) < 4:
+                            continue
+                        ratio = difflib.SequenceMatcher(None, tok, kw_tok).ratio()
+                        if ratio > best_json_ratio:
+                            best_json_ratio = ratio
+                            best_json_kw = kw
+                            best_json_item = item
+        if best_json_item and best_json_ratio >= 0.78:
+            answer_dict = best_json_item.get('answer', {})
+            answer_text = answer_dict.get(effective_lang) or answer_dict.get('en', '')
+            return {
+                'answer': f"Did you mean: **{best_json_kw.title()}**?\n\n{answer_text}",
+                'matched': True,
+                'lang': effective_lang,
+                'confidence': round(best_json_ratio, 2),
+                'source': 'vetted_dataset_fuzzy'
+            }
+
     # -------------------------------------------------------------------------
-    # 4. Check Built-in Engineering Knowledge Base
+    # 4. Check Built-in Engineering Knowledge Base (exact + fuzzy typo tolerance)
     # -------------------------------------------------------------------------
     for topic_item in CONCEPTUAL_TOPICS:
         for kw in topic_item['keywords']:
@@ -675,6 +714,37 @@ def answer_query(query: str, requested_lang: str = 'en', api_key: Optional[str] 
                     'confidence': 0.88,
                     'source': 'engineering_knowledge'
                 }
+
+    # Fuzzy typo-tolerant matching against known engineering keywords
+    if query_tokens:
+        all_kb_keywords = []
+        for topic_item in CONCEPTUAL_TOPICS:
+            for kw in topic_item['keywords']:
+                all_kb_keywords.append((kw, topic_item))
+        best_fuzzy_ratio = 0.0
+        best_fuzzy_kw = None
+        best_fuzzy_item = None
+        for tok in query_tokens:
+            if len(tok) < 4:
+                continue
+            for kw, topic_item in all_kb_keywords:
+                for kw_tok in kw.lower().split():
+                    if len(kw_tok) < 4:
+                        continue
+                    ratio = difflib.SequenceMatcher(None, tok, kw_tok).ratio()
+                    if ratio > best_fuzzy_ratio:
+                        best_fuzzy_ratio = ratio
+                        best_fuzzy_kw = kw
+                        best_fuzzy_item = topic_item
+        if best_fuzzy_item and best_fuzzy_ratio >= 0.78:
+            ans = best_fuzzy_item.get(effective_lang) or best_fuzzy_item.get('en')
+            return {
+                'answer': f"Did you mean: **{best_fuzzy_kw.title()}**?\n\n{ans}",
+                'matched': True,
+                'lang': effective_lang,
+                'confidence': round(best_fuzzy_ratio, 2),
+                'source': 'engineering_knowledge_fuzzy'
+            }
 
     # -------------------------------------------------------------------------
     # 5. Check for Completely Off-Topic / Non-Academic Queries

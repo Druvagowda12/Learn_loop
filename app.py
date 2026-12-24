@@ -13,7 +13,8 @@ import socket
 import urllib.request
 import html
 import re
-from datetime import datetime, timezone
+import uuid
+from datetime import datetime, timezone, timedelta
 from functools import wraps
 
 # Campus/LAN DNS fallback resolver for Neon cloud connections
@@ -50,7 +51,7 @@ from models import (
     Attempt, AttemptAnswer, TopicProgress,
     Resource, ResourceView, ChatLog, utc_now,
     QuizAttempt, LessonProgress, Certificate, SeenQuestion,
-    LearningInteraction
+    LearningInteraction, UserActivityLog
 )
 
 from engine import (
@@ -60,7 +61,7 @@ from engine import (
 )
 
 from chatbot import answer_query
-from quiz_generator import generate_band_linked_quiz
+from quiz_generator import generate_band_linked_quiz, clean_quiz_option_text
 from seed import seed_database
 
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -92,10 +93,14 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 # Serverless PostgreSQL engine options:
 # - pool_pre_ping: validates connections before use; cleanly handles idle/wake-up
 # - pool_recycle: recycles connections after 5 minutes to prevent stale dropped sockets
-app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
+# - connect_args.prepare_threshold=None: disables psycopg server-side prepared statements for PgBouncer
+_engine_options = {
     'pool_pre_ping': True,
     'pool_recycle': 300,
 }
+if _db_url.startswith('postgresql') and '+psycopg2' not in _db_url:
+    _engine_options['connect_args'] = {'prepare_threshold': None}
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = _engine_options
 
 db.init_app(app)
 
@@ -717,6 +722,33 @@ with app.app_context():
         db.session.execute(sa_text(
             "UPDATE users SET semester = '1st Sem' WHERE semester IS NULL;"
         ))
+
+        # Ensure adaptive timer, certificate, and activity columns exist
+        att_cols = [c['name'] for c in sa_inspect(db.engine).get_columns('attempts')]
+        qa_cols = [c['name'] for c in sa_inspect(db.engine).get_columns('quiz_attempts')]
+        cert_cols = [c['name'] for c in sa_inspect(db.engine).get_columns('certificates')]
+        if db.engine.dialect.name == 'postgresql':
+            db.session.execute(sa_text("ALTER TABLE attempts ADD COLUMN IF NOT EXISTS time_taken_seconds INTEGER;"))
+            db.session.execute(sa_text("ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS time_taken_seconds INTEGER;"))
+            db.session.execute(sa_text("ALTER TABLE certificates ALTER COLUMN course_id DROP NOT NULL;"))
+            db.session.execute(sa_text("ALTER TABLE certificates ADD COLUMN IF NOT EXISTS subject_id INTEGER REFERENCES subjects(id) ON DELETE SET NULL;"))
+            db.session.execute(sa_text("ALTER TABLE certificates ADD COLUMN IF NOT EXISTS subject_name VARCHAR(150);"))
+            db.session.execute(sa_text("ALTER TABLE certificates ADD COLUMN IF NOT EXISTS certificate_id VARCHAR(64);"))
+            db.session.execute(sa_text("ALTER TABLE certificates ADD COLUMN IF NOT EXISTS issue_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP;"))
+        else:
+            if 'time_taken_seconds' not in att_cols:
+                db.session.execute(sa_text("ALTER TABLE attempts ADD COLUMN time_taken_seconds INTEGER;"))
+            if 'time_taken_seconds' not in qa_cols:
+                db.session.execute(sa_text("ALTER TABLE quiz_attempts ADD COLUMN time_taken_seconds INTEGER;"))
+            if 'subject_id' not in cert_cols:
+                db.session.execute(sa_text("ALTER TABLE certificates ADD COLUMN subject_id INTEGER;"))
+            if 'subject_name' not in cert_cols:
+                db.session.execute(sa_text("ALTER TABLE certificates ADD COLUMN subject_name VARCHAR(150);"))
+            if 'certificate_id' not in cert_cols:
+                db.session.execute(sa_text("ALTER TABLE certificates ADD COLUMN certificate_id VARCHAR(64);"))
+            if 'issue_date' not in cert_cols:
+                db.session.execute(sa_text("ALTER TABLE certificates ADD COLUMN issue_date TIMESTAMP;"))
+
         db.session.commit()
         if not Subject.query.first():
             seed_database(app)
@@ -755,6 +787,125 @@ def faculty_required(f):
     return decorated_function
 
 teacher_required = faculty_required
+
+
+def admin_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        user_id = session.get('user_id')
+        if not user_id:
+            flash("Please sign in with an admin or faculty account.", "warning")
+            return redirect(url_for('login', next=request.url))
+        role = str(session.get('role', '')).strip().lower()
+        if not role:
+            u = db.session.get(User, user_id)
+            if u:
+                role = str(u.role).strip().lower()
+                session['role'] = role
+        if role not in ('admin', 'faculty', 'teacher'):
+            flash("Access restricted. Admin privileges required.", "error")
+            return redirect(url_for('dashboard'))
+        return f(*args, **kwargs)
+    return decorated_function
+
+
+NAME_REGEX = re.compile(r'^[A-Za-z\s]{2,50}$')
+EMAIL_REGEX = re.compile(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$')
+SPECIAL_CHAR_REGEX = re.compile(r'[!@#$%^&*(),.?":{}|<>]')
+
+
+def validate_registration_input(name: str, email: str, password: str, confirm_password: str):
+    """Validates registration inputs against strict full name, email, and strong password rules."""
+    if not NAME_REGEX.fullmatch(name):
+        return "Full Name must be 2–50 characters and contain letters and spaces only (no numbers or symbols)."
+    if not EMAIL_REGEX.fullmatch(email):
+        return "Please enter a valid email address (e.g., student@college.edu)."
+    if len(password) < 8:
+        return "Password must be at least 8 characters long."
+    if not re.search(r'[A-Za-z]', password):
+        return "Password must include at least one letter (A–Z or a–z)."
+    if not re.search(r'[0-9]', password):
+        return "Password must include at least one number (0–9)."
+    if not SPECIAL_CHAR_REGEX.search(password):
+        return "Password must include at least one special character (!@#$%^&*(),.?\":{}|<>)."
+    if password != confirm_password:
+        return "Password and Confirm Password do not match."
+    return None
+
+
+def log_user_activity(user_id, action_type, subject=None, topic=None, duration_seconds=0):
+    """Safely logs user activity into user_activity_logs without interrupting primary flows."""
+    if not user_id:
+        return
+    try:
+        entry = UserActivityLog(
+            user_id=user_id,
+            action_type=action_type,
+            subject=subject[:120] if subject else None,
+            topic=topic[:150] if topic else None,
+            duration_seconds=max(0, int(duration_seconds or 0)),
+            timestamp=utc_now(),
+        )
+        db.session.add(entry)
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        print(f"[Activity Log Notice] {exc}", file=sys.stderr)
+
+
+def check_and_award_certificates(user_id, target_subject_id=None):
+    """Awards a subject completion certificate once all topics in a single subject reach Mastered (>=80%)."""
+    awarded = []
+    progress_rows = TopicProgress.query.filter_by(user_id=user_id).all()
+    if not progress_rows:
+        return awarded
+
+    progress_by_topic = {p.topic_id: p for p in progress_rows}
+    if target_subject_id is not None:
+        subject_ids_to_check = [target_subject_id]
+    else:
+        subject_ids_to_check = sorted({
+            p.topic.subject_id for p in progress_rows if p.topic and p.topic.subject_id
+        })
+
+    for sub_id in subject_ids_to_check:
+        sub = db.session.get(Subject, sub_id)
+        if not sub or not sub.topics:
+            continue
+        all_mastered = all(
+            (t.id in progress_by_topic and float(progress_by_topic[t.id].mastery_pct or 0.0) >= 80.0)
+            for t in sub.topics
+        )
+        if not all_mastered:
+            continue
+
+        existing = Certificate.query.filter(
+            Certificate.user_id == user_id,
+            db.or_(
+                Certificate.subject_id == sub.id,
+                Certificate.subject_name == sub.name,
+            )
+        ).first()
+        if existing:
+            continue
+
+        cert_code = f"LL-CERT-{utc_now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+        cert = Certificate(
+            user_id=user_id,
+            course_id=None,
+            subject_id=sub.id,
+            subject_name=sub.name,
+            certificate_id=cert_code,
+            cert_uuid=str(uuid.uuid4()),
+            issued_at=utc_now(),
+            issue_date=utc_now(),
+        )
+        db.session.add(cert)
+        db.session.commit()
+        awarded.append(cert)
+        log_user_activity(user_id, 'certificate_earned', subject=sub.name, topic='Subject Mastery')
+
+    return awarded
 
 VALID_STUDY_YEARS = ('1st Year', '2nd Year', '3rd Year', '4th Year')
 VALID_SEMESTERS = (
@@ -854,8 +1005,11 @@ def process_login():
             session['user_name'] = user.name
             session['role'] = user.role
             session['preferred_language'] = user.preferred_language
+            log_user_activity(user.id, 'login')
             flash(f"Welcome back, {user.name}!", "success")
 
+            if user.role == 'admin':
+                return redirect(url_for('admin_dashboard'))
             if user.role in ('teacher', 'faculty'):
                 return redirect(url_for('teacher_dashboard'))
 
@@ -899,11 +1053,17 @@ def register():
         name = request.form.get('name', '').strip()
         email = request.form.get('email', '').strip().lower()
         password = request.form.get('password', '')
+        confirm_password = request.form.get('confirm_password', '')
         pref_lang = request.form.get('preferred_language', 'en')
         consent = request.form.get('consent')
 
         if not name or not email or not password:
             flash("Please fill in all required fields.", "error")
+            return render_template('register.html')
+
+        validation_error = validate_registration_input(name, email, password, confirm_password)
+        if validation_error:
+            flash(validation_error, "error")
             return render_template('register.html')
 
         if not consent:
@@ -1090,12 +1250,15 @@ def take_quiz(topic_id):
         shuffled_options = []
         for display_idx, orig_k in enumerate(orig_keys):
             disp_label = chr(65 + display_idx) # 'A', 'B', 'C', 'D'
+            raw_en = getattr(q, f'option_{orig_k.lower()}')
+            raw_kn = getattr(q, f'option_{orig_k.lower()}_kn') or raw_en
+            raw_hi = getattr(q, f'option_{orig_k.lower()}_hi') or raw_en
             shuffled_options.append({
                 'key': orig_k,
                 'display_label': disp_label,
-                'text_en': getattr(q, f'option_{orig_k.lower()}'),
-                'text_kn': getattr(q, f'option_{orig_k.lower()}_kn') or getattr(q, f'option_{orig_k.lower()}'),
-                'text_hi': getattr(q, f'option_{orig_k.lower()}_hi') or getattr(q, f'option_{orig_k.lower()}'),
+                'text_en': clean_quiz_option_text(raw_en),
+                'text_kn': clean_quiz_option_text(raw_kn),
+                'text_hi': clean_quiz_option_text(raw_hi),
             })
 
         q_dict = q.to_dict(lang=user_lang, include_answer=False)
@@ -1114,6 +1277,25 @@ def take_quiz(topic_id):
             'shuffled_options': shuffled_options
         })
 
+    # Adaptive Mastery-Based Quiz Timer:
+    # Beginner (0-49%) or First Diagnostic -> 90s/question
+    # Intermediate (50-79%) -> 60s/question
+    # Mastered (80-100%) -> 35s/question
+    q_count = max(len(quiz_questions), 1)
+    if active_tier == 'hard':
+        quiz_mastery_band = 'Mastered'
+        sec_per_q = 35
+    elif active_tier == 'medium':
+        quiz_mastery_band = 'Intermediate'
+        sec_per_q = 60
+    elif active_tier == 'easy':
+        quiz_mastery_band = 'Beginner'
+        sec_per_q = 90
+    else:
+        quiz_mastery_band = mastery_band
+        sec_per_q = 35 if mastery_band == 'Mastered' else (60 if mastery_band == 'Intermediate' else 90)
+    quiz_time_limit_seconds = q_count * sec_per_q
+
     return render_template(
         'quiz.html',
         topic=topic,
@@ -1121,7 +1303,9 @@ def take_quiz(topic_id):
         quiz_payload=quiz_payload,
         difficulty_mix=diff_mix_label,
         current_mastery=current_mastery,
-        active_tier=active_tier
+        active_tier=active_tier,
+        quiz_time_limit_seconds=quiz_time_limit_seconds,
+        quiz_mastery_band=quiz_mastery_band
     )
 
 
@@ -1355,6 +1539,9 @@ def submit_quiz(topic_id):
                 )
 
     score_pct = compute_attempt_score(results)
+    time_taken_seconds = request.form.get('time_taken_seconds', type=int)
+    if time_taken_seconds is not None:
+        time_taken_seconds = max(0, time_taken_seconds)
 
     # 1. Record Attempt in DB
     attempt = Attempt(
@@ -1362,6 +1549,7 @@ def submit_quiz(topic_id):
         topic_id=topic_id,
         score_pct=score_pct,
         difficulty_mix=difficulty_mix,
+        time_taken_seconds=time_taken_seconds,
         taken_at=utc_now()
     )
     db.session.add(attempt)
@@ -1375,6 +1563,7 @@ def submit_quiz(topic_id):
         difficulty=difficulty_mix,
         score_percent=score_pct,
         weak_topics=", ".join(sorted(missed_subtopics)) if missed_subtopics else None,
+        time_taken_seconds=time_taken_seconds,
         created_at=utc_now()
     )
     db.session.add(quiz_attempt)
@@ -1414,6 +1603,15 @@ def submit_quiz(topic_id):
         progress.last_updated = utc_now()
 
     db.session.commit()
+
+    log_user_activity(
+        user_id,
+        'quiz_attempt',
+        subject=topic.subject.name if topic.subject else None,
+        topic=topic.name,
+        duration_seconds=time_taken_seconds or 0,
+    )
+    check_and_award_certificates(user_id, target_subject_id=topic.subject_id)
 
     # 5-6. Build recommendations and serializable result payload
     ctx = _build_quiz_result_context(
@@ -1538,6 +1736,13 @@ def view_resource(resource_id):
             prog.completed = True
             prog.last_updated = utc_now()
         db.session.commit()
+        act_type = 'video_watched' if resource.type == 'video' else 'notes_viewed'
+        log_user_activity(
+            user_id,
+            act_type,
+            subject=resource.topic.subject.name if resource.topic and resource.topic.subject else None,
+            topic=resource.topic.name if resource.topic else None,
+        )
 
     return render_template(
         'resource_detail.html',
@@ -1603,6 +1808,25 @@ def dashboard():
     chart_trend_labels = [f"Attempt {i+1} ({a.topic.name[:12]}..)" for i, a in enumerate(recent_chronological)]
     chart_trend_scores = [a.score_pct for a in recent_chronological]
 
+    user_certificates = Certificate.query.filter_by(user_id=user_id).order_by(Certificate.issued_at.desc()).all()
+    cert_by_subject_id = {c.subject_id: c for c in user_certificates if c.subject_id}
+    cert_by_subject_name = {c.subject_name: c for c in user_certificates if c.subject_name}
+
+    subject_cert_cards = []
+    for sub in Subject.query.order_by(Subject.id.asc()).all():
+        sub_topics = sub.topics or []
+        mastered_count = sum(
+            1 for t in sub_topics
+            if t.id in progress_dict and float(progress_dict[t.id].mastery_pct or 0.0) >= 80.0
+        )
+        matched_cert = cert_by_subject_id.get(sub.id) or cert_by_subject_name.get(sub.name)
+        subject_cert_cards.append({
+            'subject': sub,
+            'total_topics': len(sub_topics),
+            'mastered_topics': mastered_count,
+            'certificate': matched_cert,
+        })
+
     return render_template(
         'dashboard.html',
         user=user,
@@ -1618,7 +1842,9 @@ def dashboard():
         chart_topic_scores=chart_topic_scores,
         chart_trend_labels=chart_trend_labels,
         chart_trend_scores=chart_trend_scores,
-        preferred_style=get_preferred_format(user_id)
+        preferred_style=get_preferred_format(user_id),
+        certificates=user_certificates,
+        subject_cert_cards=subject_cert_cards
     )
 
 
@@ -1650,6 +1876,15 @@ def log_interaction():
     )
     db.session.add(interaction)
     db.session.commit()
+
+    act_map = {'video': 'video_watched', 'notes': 'notes_viewed', 'chatbot': 'ai_tutor_query'}
+    topic_obj = db.session.get(Topic, valid_topic_id) if valid_topic_id else None
+    log_user_activity(
+        user_id,
+        act_map.get(format_type, format_type),
+        subject=topic_obj.subject.name if topic_obj and topic_obj.subject else None,
+        topic=topic_obj.name if topic_obj else None,
+    )
 
     return jsonify({
         'success': True,
@@ -2018,6 +2253,7 @@ def asset_links():
 # Multilingual AI-Integrated Chatbot JSON API
 # -----------------------------------------------------------------------------
 @app.route('/api/chat', methods=['GET', 'POST'])
+@app.route('/ask-tutor', methods=['POST'])
 def api_chat():
     if request.method == 'GET':
         return jsonify({
@@ -2046,6 +2282,9 @@ def api_chat():
     db.session.add(log_entry)
     db.session.commit()
 
+    if session.get('user_id'):
+        log_user_activity(session['user_id'], 'ai_tutor_query', topic=query_text[:120])
+
     return jsonify({
         'answer': result['answer'],
         'matched': result['matched'],
@@ -2069,6 +2308,290 @@ def api_set_key():
         session.pop('ai_api_key', None)
         return jsonify({'success': True, 'message': 'AI API key removed from session.'})
 
+
+
+@app.route('/certificate/<string:cert_code>')
+@login_required
+def view_certificate(cert_code):
+    cert = Certificate.query.filter(
+        (Certificate.certificate_id == cert_code) | (Certificate.cert_uuid == cert_code)
+    ).first()
+    if not cert:
+        abort(404)
+
+    viewer_id = session.get('user_id')
+    viewer_role = str(session.get('role', '')).strip().lower()
+    if cert.user_id != viewer_id and viewer_role not in ('admin', 'faculty', 'teacher'):
+        abort(403)
+
+    student = db.session.get(User, cert.user_id)
+    subject_title = cert.subject_name or (cert.subject.name if cert.subject else (cert.course.name if cert.course else 'Engineering Mastery'))
+    return render_template(
+        'certificate.html',
+        cert=cert,
+        student=student,
+        subject_title=subject_title,
+        verification_id=cert.certificate_id or cert.cert_uuid,
+        issue_dt=cert.issue_date or cert.issued_at,
+    )
+
+
+@app.route('/admin')
+@admin_required
+def admin_dashboard():
+    students = User.query.filter_by(role='student').order_by(User.created_at.desc()).all()
+    all_subjects = Subject.query.order_by(Subject.id.asc()).all()
+    search_q = request.args.get('q', '').strip().lower()
+    subject_filter = request.args.get('subject', '').strip()
+
+    now_dt = utc_now()
+    today_start = now_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    active_today_ids = {
+        row.user_id
+        for row in UserActivityLog.query.filter(UserActivityLog.timestamp >= today_start).all()
+    }
+    all_progress = TopicProgress.query.all()
+    avg_mastery_all = round(
+        sum(float(p.mastery_pct or 0.0) for p in all_progress) / len(all_progress), 1
+    ) if all_progress else 0.0
+    total_certificates = Certificate.query.count()
+
+    student_rows = []
+    for s in students:
+        if search_q and (search_q not in (s.name or '').lower() and search_q not in (s.email or '').lower()):
+            continue
+
+        s_attempts = Attempt.query.filter_by(user_id=s.id).order_by(Attempt.taken_at.desc()).all()
+        s_logs = UserActivityLog.query.filter_by(user_id=s.id).order_by(UserActivityLog.timestamp.desc()).all()
+        s_prog = TopicProgress.query.filter_by(user_id=s.id).all()
+
+        subjects_taken = sorted({
+            p.topic.subject.name for p in s_prog if p.topic and p.topic.subject
+        } | {
+            a.topic.subject.name for a in s_attempts if a.topic and a.topic.subject
+        })
+        if subject_filter and subject_filter not in subjects_taken:
+            continue
+
+        avg_score = round(sum(a.score_pct for a in s_attempts) / len(s_attempts), 1) if s_attempts else 0.0
+        time_spent_sec = sum(int(l.duration_seconds or 0) for l in s_logs)
+        ai_tutor_count = sum(1 for l in s_logs if l.action_type == 'ai_tutor_query')
+        last_active = s_logs[0].timestamp if s_logs else (s_attempts[0].taken_at if s_attempts else s.created_at)
+
+        subject_mastery = {}
+        for sub in all_subjects:
+            sub_progs = [p for p in s_prog if p.topic and p.topic.subject_id == sub.id]
+            if sub_progs:
+                sub_pct = round(sum(float(p.mastery_pct or 0.0) for p in sub_progs) / len(sub_progs), 1)
+                subject_mastery[sub.name] = {
+                    'pct': sub_pct,
+                    'band': get_quiz_mastery_band(sub_pct),
+                }
+
+        s_certs = Certificate.query.filter_by(user_id=s.id).order_by(Certificate.issued_at.desc()).all()
+        completed_subjects = [
+            c.subject_name or (c.subject.name if c.subject else 'Subject')
+            for c in s_certs
+        ]
+
+        student_rows.append({
+            'student': s,
+            'subjects_enrolled': subjects_taken,
+            'quiz_attempts': len(s_attempts),
+            'avg_score': avg_score,
+            'time_spent_sec': time_spent_sec,
+            'ai_tutor_count': ai_tutor_count,
+            'last_active': last_active,
+            'subject_mastery': subject_mastery,
+            'certificates_count': len(s_certs),
+            'completed_subjects': completed_subjects,
+        })
+
+    return render_template(
+        'admin.html',
+        total_students=len(students),
+        active_today_count=len(active_today_ids),
+        avg_mastery_all=avg_mastery_all,
+        total_certificates=total_certificates,
+        student_rows=student_rows,
+        all_subjects=all_subjects,
+        search_q=request.args.get('q', ''),
+        subject_filter=subject_filter,
+    )
+
+
+@app.route('/admin/student/<int:student_id>')
+@admin_required
+def admin_student_detail(student_id):
+    student = db.session.get(User, student_id)
+    if not student:
+        abort(404)
+
+    attempts = Attempt.query.filter_by(user_id=student_id).order_by(Attempt.taken_at.desc()).all()
+    logs = UserActivityLog.query.filter_by(user_id=student_id).order_by(UserActivityLog.timestamp.desc()).limit(100).all()
+    progress_rows = TopicProgress.query.filter_by(user_id=student_id).all()
+    weak_topics = [p for p in progress_rows if p.mastery_level == 'Low']
+    certificates = Certificate.query.filter_by(user_id=student_id).order_by(Certificate.issued_at.desc()).all()
+
+    return render_template(
+        'admin_student.html',
+        student=student,
+        attempts=attempts,
+        logs=logs,
+        progress_rows=progress_rows,
+        weak_topics=weak_topics,
+        certificates=certificates,
+    )
+
+
+SEARCH_STOP_WORDS = {
+    'how', 'to', 'find', 'what', 'is', 'are', 'was', 'were', 'in', 'on', 'at', 'of', 'for',
+    'the', 'a', 'an', 'and', 'or', 'by', 'with', 'from', 'about', 'explain', 'define',
+    'calculate', 'solve', 'why', 'when', 'where', 'which', 'can', 'you', 'me', 'tell', 'do', 'does'
+}
+
+
+def extract_search_keywords(raw_query: str):
+    tokens = re.findall(r'[A-Za-z0-9_+#]+', (raw_query or '').lower())
+    keywords = [t for t in tokens if t not in SEARCH_STOP_WORDS and len(t) >= 2]
+    if not keywords and tokens:
+        keywords = tokens
+    # Deduplicate preserving order
+    seen = set()
+    unique_kw = []
+    for kw in keywords:
+        if kw not in seen:
+            seen.add(kw)
+            unique_kw.append(kw)
+    return unique_kw
+
+
+def _highlight_snippet(text: str, keywords: list, max_len: int = 240) -> str:
+    clean = re.sub(r'<svg[\s\S]*?</svg>', ' [Diagram] ', text or '', flags=re.IGNORECASE)
+    clean = re.sub(r'<[^>]+>', ' ', clean)
+    clean = re.sub(r'\s+', ' ', clean).strip()
+    if not clean:
+        return ''
+    lower_c = clean.lower()
+    pos = -1
+    for kw in keywords:
+        idx = lower_c.find(kw)
+        if idx != -1:
+            pos = idx
+            break
+    start = max(0, pos - 60) if pos != -1 else 0
+    snippet = clean[start:start + max_len]
+    if start > 0:
+        snippet = '...' + snippet
+    if start + max_len < len(clean):
+        snippet = snippet + '...'
+    escaped = html.escape(snippet)
+    for kw in sorted(keywords, key=len, reverse=True):
+        escaped = re.sub(
+            rf'({re.escape(html.escape(kw))})',
+            r'<mark class="bg-amber-200/80 text-[#10222c] px-0.5 rounded">\1</mark>',
+            escaped,
+            flags=re.IGNORECASE,
+        )
+    return escaped
+
+
+@app.route('/search')
+@login_required
+def smart_search():
+    raw_q = request.args.get('q', '').strip()
+    user_lang = get_current_lang()
+    keywords = extract_search_keywords(raw_q)
+
+    note_results = []
+    diagram_results = []
+    video_results = []
+    topic_results = []
+
+    if keywords:
+        # Build OR conditions across Resources, Topics, and Questions
+        res_filters = []
+        topic_filters = []
+        q_filters = []
+        for kw in keywords:
+            pat = f"%{kw}%"
+            res_filters.extend([
+                Resource.title.ilike(pat),
+                Resource.description.ilike(pat),
+                Resource.content.ilike(pat),
+                Resource.title_kn.ilike(pat),
+                Resource.content_kn.ilike(pat),
+                Resource.title_hi.ilike(pat),
+                Resource.content_hi.ilike(pat),
+            ])
+            topic_filters.extend([Topic.name.ilike(pat), Topic.description.ilike(pat)])
+            q_filters.extend([
+                Question.text.ilike(pat),
+                Question.subtopic.ilike(pat),
+                Question.explanation.ilike(pat),
+            ])
+
+        matched_resources = Resource.query.filter(db.or_(*res_filters)).all()
+        for r in matched_resources:
+            title_val = r.get_title(user_lang)
+            desc_val = r.get_description(user_lang)
+            content_val = r.get_content(user_lang)
+            combined_lower = f"{title_val} {desc_val} {content_val}".lower()
+            score = sum(1 for kw in keywords if kw in combined_lower)
+            if r.type == 'video':
+                video_results.append((score, r))
+            else:
+                snippet = _highlight_snippet(content_val or desc_val, keywords)
+                note_results.append((score, r, snippet))
+                # Extract inline SVG diagrams inside matching notes/examples
+                svgs = re.findall(r'<svg[\s\S]*?</svg>', content_val or '', flags=re.IGNORECASE)
+                for svg_markup in svgs[:2]:
+                    diagram_results.append({
+                        'title': title_val,
+                        'topic_name': r.topic.name if r.topic else '',
+                        'svg': svg_markup,
+                        'source_url': url_for('view_resource', resource_id=r.id),
+                    })
+
+        note_results.sort(key=lambda item: (-item[0], item[1].id))
+        video_results.sort(key=lambda item: (-item[0], item[1].id))
+
+        matched_questions = Question.query.filter(
+            Question.diagram_svg.isnot(None),
+            db.or_(*q_filters)
+        ).limit(8).all()
+        for q in matched_questions:
+            if q.diagram_svg:
+                diagram_results.append({
+                    'title': q.subtopic or 'Circuit / Logic Diagram',
+                    'topic_name': q.topic.name if q.topic else '',
+                    'svg': q.diagram_svg,
+                    'source_url': url_for('take_quiz', topic_id=q.topic_id),
+                })
+
+        topic_results = Topic.query.filter(db.or_(*topic_filters)).all()
+
+    if request.args.get('format') == 'json' or request.headers.get('Accept') == 'application/json':
+        return jsonify({
+            'query': raw_q,
+            'keywords': keywords,
+            'notes_count': len(note_results),
+            'diagrams_count': len(diagram_results),
+            'videos_count': len(video_results),
+            'topics': [{'id': t.id, 'name': t.name} for t in topic_results],
+            'notes': [{'id': r.id, 'title': r.get_title(user_lang), 'type': r.type, 'difficulty': r.difficulty} for _, r, _ in note_results],
+        })
+
+    return render_template(
+        'search.html',
+        raw_q=raw_q,
+        keywords=keywords,
+        note_results=note_results,
+        diagram_results=diagram_results,
+        video_results=video_results,
+        topic_results=topic_results,
+    )
 
 
 # -----------------------------------------------------------------------------

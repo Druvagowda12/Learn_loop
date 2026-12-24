@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+
+{% block title %}Smart Search · LearnLoop{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+  <div class="border-b border-[#e2dacd] pb-6 space-y-4">
+    <div>
+      <span class="eyebrow">Keyword-Aware Discovery</span>
+      <h1 class="text-3xl font-serif font-bold text-[#10222c] mt-1">Smart Search Across Notes, Formulas &amp; Diagrams</h1>
+      <p class="text-sm text-[#6b7a82] mt-1">Ask naturally (e.g., "how to find node voltage", "karnaugh map", "pointer in c") to find notes, SVG circuits, and videos.</p>
+    </div>
+
+    <form method="GET" action="{{ url_for('smart_search') }}" class="flex flex-col sm:flex-row gap-3">
+      <input type="text" name="q" value="{{ raw_q }}" placeholder="Search concepts, formulas, diagrams..."
+             class="flex-1 px-4 py-2.5 rounded-xl border border-[#e2dacd] bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#1a6b5f]">
+      <button type="submit" class="btn-primary text-xs font-bold px-6 py-2.5">Search</button>
+    </form>
+
+    {% if keywords %}
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+      <span class="font-semibold text-gray-500">Extracted Keywords:</span>
+      {% for kw in keywords %}
+      <span class="px-2.5 py-0.5 rounded-full bg-[#e7f3f0] text-[#1a6b5f] border border-[#1a6b5f]/30 font-mono font-semibold">{{ kw }}</span>
+      {% endfor %}
+      <button type="button" onclick="askTutorAboutKeyword('{{ raw_q|e }}')" class="ml-auto btn-teal text-xs font-semibold px-3 py-1.5 rounded-lg">
+        Ask AI Tutor about this keyword
+      </button>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if raw_q %}
+    <!-- Matching Study Notes & Worked Examples -->
+    <section class="space-y-4">
+      <h2 class="font-serif font-bold text-lg text-[#10222c]">Matching Study Notes &amp; Examples ({{ note_results|length }})</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {% for score, res, snippet in note_results %}
+        <div class="card-learnloop p-5 bg-[#fffdf8] flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center justify-between text-[11px] mb-1.5">
+              <span class="font-bold uppercase text-[#1a6b5f]">{{ res.topic.name if res.topic else 'Topic' }}</span>
+              <span class="px-2 py-0.5 rounded bg-gray-100 text-gray-600 capitalize">{{ res.difficulty }}</span>
+            </div>
+            <h3 class="font-serif font-bold text-base text-[#10222c]">{{ res.get_title(user_lang) }}</h3>
+            <p class="text-xs text-[#6b7a82] mt-2 leading-relaxed">{{ snippet|safe }}</p>
+          </div>
+          <a href="{{ url_for('view_resource', resource_id=res.id) }}" class="btn-secondary text-xs font-semibold text-center py-2">
+            Open Study Material
+          </a>
+        </div>
+        {% else %}
+        <div class="col-span-2 card-learnloop p-6 text-center text-xs text-gray-500">
+          No matching study notes found for "{{ raw_q }}". Try asking the AI Tutor above!
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- Related SVG Diagrams -->
+    {% if diagram_results %}
+    <section class="space-y-4">
+      <h2 class="font-serif font-bold text-lg text-[#10222c]">Related Circuit &amp; Logic Diagrams ({{ diagram_results|length }})</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {% for diag in diagram_results %}
+        <div class="card-learnloop p-4 bg-white space-y-2">
+          <div class="text-xs font-bold text-[#10222c]">{{ diag.title }} <span class="text-gray-400 font-normal">• {{ diag.topic_name }}</span></div>
+          <div class="quiz-diagram-box overflow-x-auto">{{ diag.svg|safe }}</div>
+          <a href="{{ diag.source_url }}" class="text-xs font-semibold text-[#1a6b5f] hover:underline inline-block">View Source →</a>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- Matching Video Lectures -->
+    {% if video_results %}
+    <section class="space-y-4">
+      <h2 class="font-serif font-bold text-lg text-[#10222c]">Matching Video Lectures ({{ video_results|length }})</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {% for score, v in video_results %}
+        <div class="card-learnloop p-4 bg-[#fffdf8] flex flex-col justify-between gap-3">
+          <div>
+            <div class="text-[11px] font-bold text-[#1a6b5f]">{{ v.topic.name if v.topic else 'Video' }}</div>
+            <h3 class="font-serif font-bold text-sm text-[#10222c] mt-1">{{ v.get_title(user_lang) }}</h3>
+          </div>
+          <button type="button"
+                  onclick="openVideoModal('{{ v.get_title(user_lang)|e }}', '{{ v.get_url(user_lang)|e }}', { topicId: {{ v.topic_id }} })"
+                  class="btn-teal text-xs py-2 w-full">
+            Watch Video Lecture
+          </button>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+  {% endif %}
+</div>
+
+<script>
+  function askTutorAboutKeyword(query) {
+    const drawer = document.getElementById('chatbot-drawer');
+    const input = document.getElementById('chat-input-field');
+    if (drawer && drawer.classList.contains('hidden') && typeof toggleChatbot === 'function') {
+      toggleChatbot();
+    }
+    if (input) {
+      input.value = query;
+      input.focus();
+    }
+  }
+</script>
+{% endblock %}

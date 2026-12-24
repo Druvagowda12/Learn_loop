@@ -52,7 +52,8 @@ def test_student_registration_and_login_flow(client):
     res = client.post('/register', data={
         'name': 'Pooja R',
         'email': 'pooja@test.local',
-        'password': 'password123',
+        'password': 'Password123!',
+        'confirm_password': 'Password123!',
         'preferred_language': 'kn',
         'consent': 'on'
     }, follow_redirects=True)
@@ -178,7 +179,8 @@ def test_role_based_access_control(client):
     bad_reg = client.post('/register', data={
         'name': 'Prof Fake',
         'email': 'proffake@vtu.ac.in',
-        'password': 'password123',
+        'password': 'Password123!',
+        'confirm_password': 'Password123!',
         'preferred_language': 'en',
         'consent': 'on',
         'role': 'faculty',
@@ -190,7 +192,8 @@ def test_role_based_access_control(client):
     good_reg = client.post('/register', data={
         'name': 'Prof Valid',
         'email': 'profvalid@vtu.ac.in',
-        'password': 'password123',
+        'password': 'Password123!',
+        'confirm_password': 'Password123!',
         'preferred_language': 'en',
         'consent': 'on',
         'role': 'faculty',
@@ -218,7 +221,7 @@ def test_role_based_access_control(client):
     client.get('/logout')
     login_fac = client.post('/login', data={
         'email': 'profvalid@vtu.ac.in',
-        'password': 'password123'
+        'password': 'Password123!'
     }, follow_redirects=True)
     assert login_fac.status_code == 200
     assert b"Module Intervention Radar" in login_fac.data

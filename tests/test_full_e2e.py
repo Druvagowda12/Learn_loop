@@ -82,6 +82,7 @@ def test_student_and_faculty_registration_and_auth(client):
         'name': 'Aarav Sharma',
         'email': 'aarav.sharma@example.edu',
         'password': 'Password123!',
+        'confirm_password': 'Password123!',
         'role': 'student',
         'preferred_language': 'en',
         'consent': 'on'
@@ -110,9 +111,10 @@ def test_student_and_faculty_registration_and_auth(client):
 
     # 2. Faculty Registration with WRONG Access Code -> 403 Forbidden
     res_faculty_fail = client.post('/register', data={
-        'name': 'Prof. Ramanujan',
+        'name': 'Prof Ramanujan',
         'email': 'prof.ramanujan@example.edu',
         'password': 'FacultyPassword123!',
+        'confirm_password': 'FacultyPassword123!',
         'role': 'faculty',
         'faculty_access_code': 'WRONG_CODE_999',
         'preferred_language': 'en',
@@ -124,9 +126,10 @@ def test_student_and_faculty_registration_and_auth(client):
     # 3. Faculty Registration with CORRECT Access Code -> Success & Redirect to Faculty Portal
     expected_code = os.getenv('FACULTY_ACCESS_CODE', 'GECM@123').strip().strip('"').strip("'")
     res_faculty_ok = client.post('/register', data={
-        'name': 'Prof. Ramanujan',
+        'name': 'Prof Ramanujan',
         'email': 'prof.ramanujan@example.edu',
         'password': 'FacultyPassword123!',
+        'confirm_password': 'FacultyPassword123!',
         'role': 'faculty',
         'faculty_access_code': expected_code,
         'preferred_language': 'en',
@@ -240,6 +243,7 @@ def test_edge_cases_and_error_handling(client):
         'name': 'Test User',
         'email': 'noconsent@example.com',
         'password': 'ValidPassword123!',
+        'confirm_password': 'ValidPassword123!',
         'consent': ''
     })
     assert res_no_consent.status_code == 200
@@ -250,6 +254,7 @@ def test_edge_cases_and_error_handling(client):
         'name': 'Duplicate User',
         'email': 'student1@demo.test',
         'password': 'ValidPassword123!',
+        'confirm_password': 'ValidPassword123!',
         'consent': 'on'
     }, follow_redirects=False)
     assert res_dup.status_code == 302
@@ -849,6 +854,7 @@ def test_year_semester_cohort_linking(client):
         'name': 'Meera Cohort',
         'email': 'meera.cohort@example.edu',
         'password': 'Password123!',
+        'confirm_password': 'Password123!',
         'role': 'student',
         'study_year': '1st Year',
         'semester': '7th Sem',
@@ -862,6 +868,7 @@ def test_year_semester_cohort_linking(client):
         'name': 'Outsider Cohort',
         'email': 'outsider.cohort@example.edu',
         'password': 'Password123!',
+        'confirm_password': 'Password123!',
         'role': 'student',
         'study_year': '1st Year',
         'semester': '1st Sem',
@@ -895,9 +902,10 @@ def test_year_semester_cohort_linking(client):
 
     client.get('/logout')
     res_fac = client.post('/register', data={
-        'name': 'Prof. Cohort',
+        'name': 'Prof Cohort',
         'email': 'prof.cohort@example.edu',
         'password': 'FacultyPassword123!',
+        'confirm_password': 'FacultyPassword123!',
         'role': 'faculty',
         'faculty_access_code': expected_code,
         'study_year': '4th Year',
@@ -906,7 +914,7 @@ def test_year_semester_cohort_linking(client):
         'consent': 'on',
     }, follow_redirects=True)
     assert res_fac.status_code == 200
-    assert b'Prof. Cohort' in res_fac.data
+    assert b'Prof Cohort' in res_fac.data
     assert b'Cohort: 4th Year' in res_fac.data
     assert '4th Year — 7th Semester'.encode() in res_fac.data
     assert b'Meera Cohort' in res_fac.data

@@ -1,0 +1,139 @@
+{% extends 'base.html' %}
+
+{% block title %}Admin Activity Panel · LearnLoop{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+  <div class="border-b border-[#e2dacd] pb-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+    <div>
+      <span class="eyebrow">Platform Administration</span>
+      <h1 class="text-3xl font-serif font-bold text-[#10222c] mt-1">Admin &amp; Student Activity Panel</h1>
+      <p class="text-sm text-[#6b7a82] mt-1">Real-time engagement, mastery analytics, AI tutor usage, and certificate tracking.</p>
+    </div>
+    <a href="{{ url_for('teacher_dashboard') }}" class="btn-secondary text-xs font-semibold px-4 py-2">
+      Faculty Oversight View
+    </a>
+  </div>
+
+  <!-- Summary Cards -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+    <div class="card-learnloop p-5 bg-[#fffdf8]">
+      <div class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">Total Registered Students</div>
+      <div class="text-3xl font-serif font-bold text-[#10222c]">{{ total_students }}</div>
+    </div>
+    <div class="card-learnloop p-5 bg-[#fffdf8]">
+      <div class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">Active Students Today</div>
+      <div class="text-3xl font-serif font-bold text-[#1a6b5f]">{{ active_today_count }}</div>
+    </div>
+    <div class="card-learnloop p-5 bg-[#fffdf8]">
+      <div class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">Average Mastery Score</div>
+      <div class="text-3xl font-serif font-bold text-[#10222c]">{{ avg_mastery_all }}%</div>
+    </div>
+    <div class="card-learnloop p-5 bg-[#fffdf8]">
+      <div class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">Total Certificates Issued</div>
+      <div class="text-3xl font-serif font-bold text-[#d4af37]">{{ total_certificates }}</div>
+    </div>
+  </div>
+
+  <!-- Search & Subject Filter -->
+  <div class="card-learnloop p-5 bg-[#fffdf8]">
+    <form method="GET" action="{{ url_for('admin_dashboard') }}" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div>
+        <label for="admin-search-q" class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">Search Student</label>
+        <input type="text" id="admin-search-q" name="q" value="{{ search_q }}" placeholder="Name or email..."
+               class="w-full text-xs px-3 py-2 rounded-lg border border-[#e2dacd] bg-white focus:outline-none focus:ring-2 focus:ring-[#1a6b5f]">
+      </div>
+      <div>
+        <label for="admin-subject-filter" class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">Filter by Subject</label>
+        <select id="admin-subject-filter" name="subject"
+                class="w-full text-xs px-3 py-2 rounded-lg border border-[#e2dacd] bg-white focus:outline-none focus:ring-2 focus:ring-[#1a6b5f]">
+          <option value="">All Subjects</option>
+          {% for sub in all_subjects %}
+          <option value="{{ sub.name }}" {% if subject_filter == sub.name %}selected{% endif %}>{{ sub.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="flex items-end gap-2">
+        <button type="submit" class="btn-primary text-xs font-bold px-4 py-2 flex-1">Apply Filter</button>
+        <a href="{{ url_for('admin_dashboard') }}" class="btn-secondary text-xs font-semibold px-3 py-2">Reset</a>
+      </div>
+    </form>
+  </div>
+
+  <!-- Student Usage Table -->
+  <div class="card-learnloop overflow-hidden bg-[#fffdf8]">
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse text-xs">
+        <thead>
+          <tr class="border-b border-[#e2dacd] bg-[#fbf8f1] text-[10px] uppercase font-bold text-gray-600 tracking-wider">
+            <th class="p-3.5 pl-5">Student</th>
+            <th class="p-3.5">Subjects</th>
+            <th class="p-3.5">Quizzes</th>
+            <th class="p-3.5">Avg Score</th>
+            <th class="p-3.5">Time Spent</th>
+            <th class="p-3.5">AI Tutor</th>
+            <th class="p-3.5">Subject Mastery</th>
+            <th class="p-3.5">Certificates</th>
+            <th class="p-3.5 pr-5">Last Active</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-[#ede6da]">
+          {% for row in student_rows %}
+          <tr class="hover:bg-[#fcfaf6] transition">
+            <td class="p-3.5 pl-5">
+              <a href="{{ url_for('admin_student_detail', student_id=row.student.id) }}" class="font-bold text-[#1a6b5f] hover:underline block">
+                {{ row.student.name }}
+              </a>
+              <span class="text-[11px] text-gray-500">{{ row.student.email }}</span>
+            </td>
+            <td class="p-3.5">
+              {% if row.subjects_enrolled %}
+                <span class="text-gray-700">{{ row.subjects_enrolled|join(', ') }}</span>
+              {% else %}
+                <span class="text-gray-400">None yet</span>
+              {% endif %}
+            </td>
+            <td class="p-3.5 font-mono font-semibold">{{ row.quiz_attempts }}</td>
+            <td class="p-3.5 font-mono font-bold">{{ row.avg_score }}%</td>
+            <td class="p-3.5 font-mono">{{ (row.time_spent_sec // 60) }}m {{ (row.time_spent_sec % 60) }}s</td>
+            <td class="p-3.5 font-mono">{{ row.ai_tutor_count }}</td>
+            <td class="p-3.5">
+              <div class="flex flex-wrap gap-1">
+                {% for sname, sm in row.subject_mastery.items() %}
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {% if sm.band == 'Mastered' %}badge-high{% elif sm.band == 'Intermediate' %}badge-medium{% else %}badge-low{% endif %}">
+                  {{ sname[:12] }}: {{ sm.pct }}%
+                </span>
+                {% else %}
+                <span class="text-gray-400">—</span>
+                {% endfor %}
+              </div>
+            </td>
+            <td class="p-3.5">
+              <div class="font-mono font-bold text-[#1b4332]">{{ row.certificates_count }}</div>
+              {% if row.completed_subjects %}
+                <div class="flex flex-wrap gap-1 mt-1">
+                  {% for csub in row.completed_subjects %}
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-300">
+                    🏆 {{ csub }}
+                  </span>
+                  {% endfor %}
+                </div>
+              {% else %}
+                <span class="text-[10px] text-gray-400">In progress</span>
+              {% endif %}
+            </td>
+            <td class="p-3.5 pr-5 text-gray-500 whitespace-nowrap">
+              {{ row.last_active.strftime('%Y-%m-%d %H:%M') if row.last_active else '—' }}
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="9" class="p-8 text-center text-gray-500">No students match the current filter.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

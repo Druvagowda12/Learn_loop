@@ -852,6 +852,22 @@ details.solution-toggle[open] .solution-chevron-open {
   max-width: 100%;
 }
 
+.quiz-option-code {
+  background-color: #1e293b;
+  color: #f8fafc;
+  border-radius: 8px;
+  border-left: 3px solid #0d9488;
+  padding: 10px 12px;
+  margin: 6px 0 2px 0;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  max-width: 100%;
+}
+
 .chat-code-wrapper {
   margin: 8px 0;
   border-radius: 8px;
